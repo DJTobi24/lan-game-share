@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="web/icon.png" width="96" alt="">
+<img src="src/web/icon.png" width="96" alt="">
 
 # LAN Game Share
 
@@ -125,12 +125,12 @@ Mit **Ordner hinzufügen** kannst du es sofort teilen. Melde es bitte trotzdem a
 
 | Eigenschaft | Im Code |
 | --- | --- |
-| Spiele werden nur im lokalen Netz übertragen, ohne Telemetrie und Werbung | [`peers.go`](peers.go) |
-| Einzige Internetverbindung: die Frage bei GitHub nach einer neuen Version. Sie ist abschaltbar, installiert wird nur auf Klick | [`update.go`](update.go) |
-| Andere sehen nur freigegebene Spiele und können bei dir nichts schreiben | [`server.go`](server.go) |
-| Empfangene Dateien können den Spielordner nicht verlassen | [`files.go`](files.go), [`download.go`](download.go) |
-| Liest keine Passwörter, deine Steam-Konto-ID wird nicht mitgeschickt | [`steam.go`](steam.go) |
-| Adminrechte braucht nur der Knopf für die Firewall | [`platform_windows.go`](platform_windows.go) |
+| Spiele werden nur im lokalen Netz übertragen, ohne Telemetrie und Werbung | [`peers.go`](src/peers.go) |
+| Einzige Internetverbindung: die Frage bei GitHub nach einer neuen Version. Sie ist abschaltbar, installiert wird nur auf Klick | [`update.go`](src/update.go) |
+| Andere sehen nur freigegebene Spiele und können bei dir nichts schreiben | [`server.go`](src/server.go) |
+| Empfangene Dateien können den Spielordner nicht verlassen | [`files.go`](src/files.go), [`download.go`](src/download.go) |
+| Liest keine Passwörter, deine Steam-Konto-ID wird nicht mitgeschickt | [`steam.go`](src/steam.go) |
+| Adminrechte braucht nur der Knopf für die Firewall | [`platform_windows.go`](src/platform_windows.go) |
 
 **Grenzen:** Das Programm prüft nicht, ob ein Spiel beim Absender sauber ist. Hol nur Spiele von Leuten, denen du vertraust. Die Übertragung ist nicht verschlüsselt. Die PIN hält Mitspieler ab, aber niemanden, der das Netz mitschneidet.
 
@@ -159,6 +159,13 @@ go test ./...
 ./build.sh        # erzeugt dist/LAN-Game-Share.exe
 ```
 
+| Ordner | Inhalt |
+| --- | --- |
+| [`src`](src) | Programmcode und Tests |
+| [`src/web`](src/web) | Oberfläche und Schriften |
+| [`icon`](icon) | Programmsymbol |
+| [`docs`](docs) | Bilder für diese Anleitung |
+
 <details>
 <summary><b>Technische Details</b></summary>
 
@@ -173,6 +180,6 @@ Fehler und Ideen gern als [Issue](https://github.com/DJTobi24/lan-game-share/iss
 
 ## Lizenz
 
-[MIT](LICENSE). Die Schriften VT323 und Press Start 2P stehen unter der SIL Open Font License, die Texte liegen in [`web/fonts`](web/fonts).
+[MIT](LICENSE). Die Schriften VT323 und Press Start 2P stehen unter der SIL Open Font License, die Texte liegen in [`src/web/fonts`](src/web/fonts).
 
 LAN Game Share ist ein privates Projekt und steht in keiner Verbindung zu den genannten Launchern oder ihren Herstellern.

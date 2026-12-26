@@ -35,7 +35,7 @@ jobs:
           go-version-file: go.mod
       - run: ./build.sh
       # Eine "alte" Version, die sich im Test auf die gerade gebaute aktualisiert
-      - run: go build -ldflags "-X main.version=0.0.1 -X main.ghAPI=http://127.0.0.1:47999 -X main.ghWeb=http://127.0.0.1:47999" -o dist/alt.exe .
+      - run: go build -ldflags "-X main.version=0.0.1 -X main.ghAPI=http://127.0.0.1:47999 -X main.ghWeb=http://127.0.0.1:47999" -o dist/alt.exe ./src
       - run: LGS_EXE="$PWD/dist/LAN-Game-Share.exe" LGS_OLD_EXE="$PWD/dist/alt.exe" go test -v ./...
 
   # Bei einem Versions-Tag baut GitHub die exe aus genau diesem Quellcode und veröffentlicht sie.
@@ -54,7 +54,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Version im Code muss zum Tag passen
-        run: grep -qF "version = \"${GITHUB_REF_NAME#v}\"" update.go
+        run: grep -qF "version = \"${GITHUB_REF_NAME#v}\"" src/update.go
       - run: ./build.sh
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
