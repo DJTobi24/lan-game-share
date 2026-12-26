@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LAN Game Share</title>
+<style>
+@font-face{font-family:VT;src:url(/fonts/vt323.woff2) format("woff2")}
+@font-face{font-family:Press;src:url(/fonts/pressstart.woff2) format("woff2")}
+:root{--bg:#0e1433;--tile:#121a40;--panel:#1c2a66;--raise:#2c3f8f;--line:#4a60b8;--edge:#f4efd9;--text:#f8f4e3;--dim:#b3bfeb;--gold:#ffd23f;--go:#62d26f;--go-d:#2f8a43;--ink:#0b1030;--bad:#ff9a8c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:repeating-conic-gradient(var(--tile) 0 25%,var(--bg) 0 50%) 0 0/32px 32px;color:var(--text);font:22px/1.2 VT,Consolas,monospace;font-synthesis:none;scrollbar-color:var(--line) var(--ink);height:100vh;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+svg{display:block;flex:none;shape-rendering:crispEdges}
+h1,h2{font-family:Press,monospace;font-weight:400;line-height:1.5}
+h1{font-size:15px;margin:0 12px 0 0;color:var(--gold);text-shadow:2px 2px 0 var(--ink)}
+h2{font-size:12px;margin:0 0 14px}
+button,input,select{font:inherit;color:inherit;border-radius:0}
+/* Pixel-Ecken: vier versetzte Schatten statt einer Rahmenlinie */
+button{background:var(--raise);border:0;margin:3px;padding:6px 13px 8px;cursor:pointer;white-space:nowrap;box-shadow:0 -3px var(--ink),0 3px var(--ink),-3px 0 var(--ink),3px 0 var(--ink),inset 0 -3px #0005,inset 0 3px #fff2}
+button:hover{filter:brightness(1.18)}
+button:active:not(:disabled){box-shadow:0 -3px var(--ink),0 3px var(--ink),-3px 0 var(--ink),3px 0 var(--ink),inset 0 3px #0005;padding:8px 13px 6px}
+button.p{background:var(--go);color:var(--ink);font-weight:700}
+button.q{background:none;box-shadow:none;color:var(--dim)}
+button.q:hover{color:var(--gold)}
+button:disabled{filter:grayscale(.7) brightness(.75);cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+input[type=text],select{background:var(--ink);border:3px solid var(--line);padding:7px 10px;width:100%;min-width:0}
+input[type=text]:focus,select:focus{border-color:var(--gold);outline:0}
+::placeholder{color:#8f9cd0;opacity:1}
+.win{background:var(--panel);margin:7px;box-shadow:0 -4px var(--edge),0 4px var(--edge),-4px 0 var(--edge),4px 0 var(--edge),0 -7px var(--ink),0 7px var(--ink),-7px 0 var(--ink),7px 0 var(--ink),-4px -4px var(--ink),4px -4px var(--ink),-4px 4px var(--ink),4px 4px var(--ink)}
+header{display:flex;align-items:center;gap:10px;padding:10px 20px;background:var(--ink);border-bottom:4px solid var(--line);flex-wrap:wrap}
+nav{display:flex;gap:4px;flex:1}
+nav button{background:none;box-shadow:none;color:var(--dim);padding-left:24px;position:relative}
+nav button[aria-selected=true]{color:var(--gold)}
+nav button[aria-selected=true]::before,.peer[aria-current=true]::before{content:"";position:absolute;left:6px;top:50%;margin-top:-6px;width:9px;height:12px;background:var(--gold);clip-path:polygon(0 0,33% 0,33% 17%,67% 17%,67% 33%,100% 33%,100% 67%,67% 67%,67% 83%,33% 83%,33% 100%,0 100%)}
+#me{color:var(--dim);font-size:20px;text-align:right}
+#me b{color:var(--text);font-weight:600}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.tab{overflow:auto;padding:20px;min-height:0}
+#get{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;padding:14px;overflow:hidden}
+#side,#content{overflow:auto;min-height:0;padding:18px}
+#side{padding:18px 12px}
+#side h2{padding-left:8px}
+.dim{color:var(--dim)}.small{font-size:20px}.err{color:var(--bad)}
+.peer{display:flex;gap:12px;align-items:center;width:calc(100% - 6px);text-align:left;margin-bottom:6px;padding:8px 8px 8px 24px;white-space:normal;background:none;box-shadow:none;overflow-wrap:anywhere;position:relative}
+.peer:active:not(:disabled){box-shadow:none;padding:8px 8px 8px 24px}
+.peer[aria-current=true]{background:var(--raise)}
+.peer.off{opacity:.55}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.bar input[type=text]{flex:1;min-width:170px}
+.row{display:flex;align-items:center;gap:14px;padding:9px 6px;border-top:3px dotted var(--line)}
+.row:first-child{border-top:0}
+.row .n{flex:1;min-width:0;overflow-wrap:anywhere;font-size:25px;line-height:1.05}
+.row .n .small{font-size:20px;margin-top:2px}
+.row .s{color:var(--dim);white-space:nowrap}
+.empty{padding:34px 20px;text-align:center;color:var(--dim)}
+.empty svg{margin:0 auto 20px}
+.sw{appearance:none;width:52px;height:26px;background:var(--ink);border:3px solid var(--line);position:relative;cursor:pointer;flex:none;margin:0}
+.sw::after{content:"";position:absolute;width:18px;height:14px;background:var(--dim);top:3px;left:3px;box-shadow:inset 0 -3px #0004}
+.sw:checked{background:var(--go-d);border-color:var(--go)}.sw:checked::after{left:25px;background:var(--text)}
+#jobs{border-top:4px solid var(--line);background:var(--ink);max-height:44vh;overflow:auto}
+.job{padding:12px 20px;border-top:3px dotted var(--line)}
+.job:first-child{border-top:0}
+.job .t{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.job .t b{overflow-wrap:anywhere;font-size:25px}
+.job .t .g{flex:1;min-width:140px}
+.cable{display:flex;align-items:center;gap:10px;margin:12px 0 4px}
+.wire{flex:1;height:16px;position:relative;margin-right:28px;background:repeating-linear-gradient(90deg,var(--raise) 0 10px,transparent 10px 14px)}
+.fill{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--go) 0 10px,transparent 10px 14px)}
+.wire svg{position:absolute;top:-10px}
+.job ol{margin:8px 0 0;padding-left:24px}
+.job li{margin:3px 0;overflow-wrap:anywhere}
+.ups{padding:10px 20px;color:var(--dim);border-top:3px dotted var(--line)}
+.ups:first-child{border-top:0}
+#warn{background:var(--gold);color:var(--ink);padding:8px 20px;font-weight:600}
+dialog.win{color:var(--text);border:0;padding:22px;margin:auto;width:min(500px,calc(100vw - 40px))}
+dialog::backdrop{background:#060a1ecc}
+dialog h2{color:var(--gold)}
+dialog label{display:block;margin:14px 0 5px}
+dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+dialog p{margin:8px 0}
+.set>.win{max-width:620px;padding:20px;margin-bottom:26px}
+.set label{display:block;margin:0 0 5px}
+.set input+label{margin-top:18px}
+.set input+button{margin-top:14px}
+@media(max-width:720px){h1{font-size:11px;margin:0}nav{order:3;flex:1 0 100%;flex-wrap:wrap}#me{flex:1}#get{display:block;overflow:auto}#side,#content{overflow:visible}#content{margin-top:22px}.row{flex-wrap:wrap}.row .n{flex-basis:150px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>LAN Game Share</h1>
+  <nav role="tablist">
+    <button role="tab" data-tab="get" aria-selected="true">Spiele holen</button>
+    <button role="tab" data-tab="share" aria-selected="false">Meine Spiele teilen</button>
+    <button role="tab" data-tab="set" aria-selected="false">Einstellungen</button>
+  </nav>
+  <div id="me"></div>
+  <button class="q" id="quit">Beenden</button>
+</header>
+<div id="warn" hidden></div>
+<main>
+  <div id="get">
+    <div id="side" class="win">
+      <h2>PCs im Netzwerk</h2>
+      <div id="peers"></div>
+      <button class="q small" id="addpeer">PC per IP hinzufügen</button>
+    </div>
+    <div id="content" class="win"></div>
+  </div>
+  <div id="share" class="tab" hidden>
+    <div class="bar">
+      <input type="text" id="myfilter" placeholder="Meine Spiele durchsuchen" aria-label="Meine Spiele durchsuchen">
+      <button id="allon">Alle teilen</button><button id="alloff">Keine teilen</button>
+      <button id="addfolder">Ordner hinzufügen</button><button id="rescan">Neu suchen</button>
+    </div>
+    <div id="mygames" class="win" style="padding:12px 16px"></div>
+  </div>
+  <div id="set" class="tab set" hidden>
+    <section class="win">
+      <h2>Dieser PC</h2>
+      <label for="sname">Name</label>
+      <input type="text" id="sname" maxlength="60">
+      <label for="spin">PIN (leer lassen, wenn jeder im Netzwerk zugreifen darf)</label>
+      <input type="text" id="spin" inputmode="numeric" maxlength="12" placeholder="4 bis 12 Ziffern">
+      <button class="p" id="save">Speichern</button> <span id="saved" class="dim small"></span>
+    </section>
+    <section class="win">
+      <h2>Andere finden diesen PC nicht?</h2>
+      <p class="dim">Meist blockiert die Windows-Firewall. Die Freigabe gilt nur für dieses Programm und nur für dein lokales Netz. Windows fragt nach Administratorrechten.</p>
+      <button id="fw">Firewall freigeben</button>
+    </section>
+  </div>
+</main>
+<div id="jobs" hidden></div>
+<dialog id="dlg" class="win"></dialog>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const LN={steam:"Steam",epic:"Epic",gog:"GOG",ea:"EA",ubisoft:"Ubisoft",battlenet:"Battle.net",riot:"Riot",rockstar:"Rockstar",amazon:"Amazon",itch:"itch.io",folder:"Ordner"};
+// Pixelbilder: jedes Zeichen ist ein Pixel, die Farben stehen in PAL. "c" ist die Farbe des Launchers.
+const PAL={o:"#0b1030",w:"#f4efd9",g:"#8c98c9",d:"#56639c",s:"#17646e",l:"#7ff0d0",y:"#ffd23f",h:"#ffffff"};
+const LC={steam:"#5fb4f2",epic:"#e6e1cf",gog:"#c08cf0",ea:"#ff7a5c",ubisoft:"#4fdcd2",battlenet:"#4f86ff",riot:"#ff4f64",rockstar:"#ffb52e",amazon:"#ff9147",itch:"#ff6fa3",folder:"#cdb380"};
+const CART=["oooooooooooo","ohggggggggdo","ohgdgdgdgddo","ohggggggggdo","ohoooooooodo","ohoccccccodo","ohochhcccodo","ohoccccccodo","ohoccccccodo","ohoooooooodo","oddddddddddo","..oyoyoyoo.."];
+const PC=["oooooooooooooooo","owwwwwwwwwwwwwwo","owoooooooooooowo","owossssssssssowo","owosllsssssssowo","owossllssssssowo","owosllsssssssowo","owossssllllssowo","owossssssssssowo","owoooooooooooowo","owwwwwwwwwwwywwo","oooooooooooooooo","....oggggggo....","..oggggggggggo..","..oooooooooooo.."];
+function px(rows,scale,c){
+  const N="http://www.w3.org/2000/svg",s=document.createElementNS(N,"svg"),w=rows[0].length,H=rows.length;
+  s.setAttribute("viewBox","0 0 "+w+" "+H);s.setAttribute("width",w*scale);s.setAttribute("height",H*scale);s.setAttribute("aria-hidden","true");
+  rows.forEach((r,y)=>{for(let x=0;x<w;){let e=x;while(e<w&&r[e]===r[x])e++;
+    if(r[x]!=="."){const q=document.createElementNS(N,"rect");for(const[k,v]of Object.entries({x,y,width:e-x,height:1,fill:r[x]==="c"?c:PAL[r[x]]}))q.setAttribute(k,v);s.append(q)}x=e}});
+  return s;
+}
+const cart=(l,k=3)=>px(CART,k,LC[l]||PAL.w);
+let S=null,sel=null,remote={},drawn={};
+// h baut Elemente. Text wird nie als HTML eingesetzt, weil Namen von fremden PCs kommen.
+function h(tag,attr,...kids){
+  const e=document.createElement(tag);
+  for(const[k,v]of Object.entries(attr||{})){
+    if(k.startsWith("on"))e.addEventListener(k.slice(2),v);
+    else if(k in e&&typeof v!=="string")e[k]=v;
+    else if(v!=null&&v!==false)e.setAttribute(k,v);
+  }
+  for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);
+  return e;
+}
+async function api(path,body){
+  let r;
+  try{r=await fetch("/api/"+path,{method:"POST",headers:{"X-LGS":"1","Content-Type":"application/json"},body:JSON.stringify(body||{})})}
+  catch{throw new Error("Das Programm läuft nicht mehr. Bitte neu starten.")}
+  const j=await r.json().catch(()=>({error:"Bitte das Programm neu öffnen."}));
+  if(!r.ok)throw new Error(j.error||"Fehler");
+  return j;
+}
+const nf=new Intl.NumberFormat("de-DE",{maximumFractionDigits:1});
+function size(n){if(n>=1e9)return nf.format(n/1e9)+" GB";if(n>=1e6)return nf.format(n/1e6)+" MB";return nf.format(n/1e3)+" KB"}
+function dur(s){if(!isFinite(s))return"";if(s<60)return"unter 1 Min.";const m=Math.round(s/60);return m<60?m+" Min.":Math.floor(m/60)+" Std. "+m%60+" Min."}
+// draw zeichnet einen Bereich nur neu, wenn sich seine Daten geändert haben.
+function draw(id,data,fn){const k=JSON.stringify(data);if(drawn[id]===k)return;drawn[id]=k;$("#"+id).replaceChildren(...[fn()].flat().filter(Boolean))}
+
+function dialog(title,body,okText,onOk){
+  const d=$("#dlg"),err=h("p",{class:"err",role:"alert"});
+  const ok=okText&&h("button",{class:"p",type:"submit"},okText);
+  const f=h("form",{onsubmit:async e=>{e.preventDefault();ok.disabled=true;err.textContent="";
+      try{await onOk();d.close()}catch(x){err.textContent=x.message}ok.disabled=false}},
+    h("h2",{},title),body,err,
+    h("div",{class:"foot"},h("button",{type:"button",onclick:()=>d.close()},okText?"Abbrechen":"Schließen"),ok));
+  d.replaceChildren(f);d.showModal();
+}
+const fail=e=>dialog("Das hat nicht geklappt",h("p",{},e.message));
+const act=(p,b)=>api(p,b).then(tick).catch(fail);
+
+function render(){
+  $("#warn").hidden=!S.warn;$("#warn").textContent=S.warn;
+  draw("me",[S.name,S.ips,S.pin],()=>[h("b",{},S.name)," "+(S.ips.join(", ")||"kein Netzwerk"),h("br"),S.pin?"PIN "+S.pin:"ohne PIN"]);
+  draw("peers",[S.peers,sel],()=>S.peers.length?S.peers.map(p=>h("button",{class:"peer"+(p.online?"":" off"),"aria-current":String(p.id===sel),onclick:()=>pick(p.id)},
+      px(PC,2),h("div",{},p.name,h("div",{class:"dim small"},p.addr.split(":")[0]+(p.pin?", PIN":"")+(p.online?"":", offline")))))
+    :h("p",{class:"dim small"},"Suche läuft. Das Programm muss auf den anderen PCs auch geöffnet sein."));
+  renderContent();renderMine();renderJobs();
+}
+function renderContent(){
+  const p=S.peers.find(x=>x.id===sel),r=remote[sel];
+  const mine=new Set(S.games.map(g=>g.id)),busy=new Set(S.jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.game.id));
+  draw("content",[sel,p&&p.name,r,[...mine],[...busy]],()=>{
+    if(!p)return h("div",{class:"empty"},px(PC,6),"Wähle links einen PC aus, um seine Spiele zu sehen.");
+    const head=h("div",{class:"bar"},h("h2",{style:"flex:1;margin:0"},"Spiele von "+p.name),h("button",{onclick:()=>load(p.id)},"Aktualisieren"));
+    if(!r||r.loading)return[head,h("div",{class:"empty"},"Spiele werden geladen")];
+    if(r.need_pin)return[head,h("div",{class:"empty"},h("p",{},"Dieser PC ist mit einer PIN geschützt."),h("button",{class:"p",onclick:()=>askPin(p)},"PIN eingeben"))];
+    if(r.error)return[head,h("div",{class:"empty err"},r.error)];
+    if(!r.games.length)return[head,h("div",{class:"empty"},p.name+" teilt noch keine Spiele.")];
+    return[head,h("div",{},r.games.map(g=>h("div",{class:"row"},cart(g.launcher),
+      h("div",{class:"n"},g.name,h("div",{class:"dim small"},(LN[g.launcher]||"Andere")+(g.partial?", dort steht noch ein Update aus":""))),h("span",{class:"s"},size(g.size)),
+      mine.has(g.id)?h("span",{class:"dim"},"Schon installiert"):h("button",{class:"p",disabled:busy.has(g.id),onclick:()=>fetchGame(p,g)},busy.has(g.id)?"Wird geladen":"Holen"))))];
+  });
+}
+function renderMine(){
+  const q=$("#myfilter").value.trim().toLowerCase(),gs=S.games.filter(g=>g.name.toLowerCase().includes(q));
+  draw("mygames",[gs,S.scanning,q],()=>{
+    if(!S.games.length)return h("div",{class:"empty"},S.scanning?"Spiele werden gesucht":"Keine Spiele gefunden. Über \"Ordner hinzufügen\" kannst du Spielordner selbst angeben.");
+    if(!gs.length)return h("div",{class:"empty"},"Kein Spiel passt zur Suche.");
+    return[h("p",{class:"dim small",style:"margin:4px 0 8px"},S.games.filter(g=>g.shared).length+" von "+S.games.length+" Spielen geteilt"+(S.scanning?", Suche läuft":"")),
+      h("div",{},gs.map(g=>h("div",{class:"row"},cart(g.launcher),
+      h("div",{class:"n"},g.name,h("div",{class:"dim small"},LN[g.launcher]+", "+g.dir)),
+      g.launcher==="folder"&&h("button",{class:"q small",onclick:()=>act("folder/remove",{id:g.id})},"Aus Liste nehmen"),
+      h("span",{class:"s"},size(g.size)),h("input",{type:"checkbox",class:"sw",checked:g.shared,"aria-label":g.name+" teilen",onchange:e=>act("share",{id:g.id,on:e.target.checked})}))))];
+  });
+}
+const at=(e,pct)=>{e.style.left=pct+"%";return e};
+function renderJobs(){
+  $("#jobs").hidden=!S.jobs.length&&!S.uploads.length;
+  draw("jobs",[S.jobs,S.uploads],()=>[...S.jobs.map(j=>{
+    const b=(t,a,c)=>h("button",{class:"small "+(c||""),onclick:()=>act("job",{id:j.id,action:a})},t);
+    const pct=j.total?Math.floor(j.done/j.total*100):0;
+    const info={queued:"Wartet",stopped:"Angehalten bei "+pct+" %",done:"Fertig, "+size(j.total)+" kopiert",error:"Fehler",
+      running:j.speed?size(j.done)+" von "+size(j.total)+", "+size(j.speed)+"/s, noch "+dur((j.total-j.done)/j.speed):j.step}[j.state];
+    return h("div",{class:"job"},h("div",{class:"t"},h("div",{class:"g"},h("b",{},j.game.name),h("span",{class:"dim"}," von "+j.peer_name)),
+        h("span",{class:"dim small"},info),
+        (j.state==="running"||j.state==="queued")&&b("Anhalten","stop"),
+        (j.state==="stopped"||j.state==="error")&&b("Fortsetzen","resume","p"),
+        (j.state==="stopped"||j.state==="error")&&h("button",{class:"small",onclick:()=>dialog("Übertragung verwerfen?",h("p",{},"Die bisher kopierten Dateien von "+j.game.name+" werden gelöscht."),"Verwerfen",()=>api("job",{id:j.id,action:"discard"}).then(tick))},"Verwerfen"),
+        j.state==="done"&&b("Ausblenden","remove")),
+      j.state!=="done"&&h("div",{class:"cable",role:"progressbar","aria-label":"Fortschritt","aria-valuenow":String(pct),"aria-valuemin":"0","aria-valuemax":"100"},
+        px(PC,3),h("div",{class:"wire"},h("div",{class:"fill",style:"width:"+pct+"%"}),at(cart(j.game.launcher),pct)),px(PC,3)),
+      j.error&&h("div",{class:"err small"},j.error),
+      j.state==="done"&&j.hints.length>0&&h("ol",{class:"small"},j.hints.map(x=>h("li",{},x))));
+  }),...S.uploads.map(u=>h("div",{class:"ups"},u.who+" kopiert gerade "+u.game+" von dir ("+size(u.bytes)+" gesendet)"))]);
+}
+function pick(id){sel=id;load(id)}
+async function load(id){
+  remote[id]={loading:true};if(S)render();
+  try{remote[id]=await api("peer/games",{id})}catch(e){remote[id]={error:e.message}}
+  render();
+  if(remote[id].need_pin&&sel===id)askPin(S.peers.find(p=>p.id===id));
+}
+function askPin(p){
+  if(!p||$("#dlg").open)return;
+  const i=h("input",{type:"text",inputmode:"numeric",maxlength:"12",id:"pin",autocomplete:"off"});
+  dialog("PIN für "+p.name,[h("label",{for:"pin"},"Die PIN steht auf dem anderen PC oben rechts im Programm."),i],"Verbinden",async()=>{await api("peer/pin",{id:p.id,pin:i.value.trim()});load(p.id)});
+}
+async function fetchGame(p,g){
+  let t;try{t=(await api("targets",{launcher:g.launcher})).targets}catch(e){return fail(e)}
+  const own=h("input",{type:"text",id:"own",placeholder:"z. B. D:\\Spiele"});
+  const browse=h("button",{type:"button",style:"margin-top:8px",onclick:()=>api("pick").then(r=>{if(r.path)own.value=r.path}).catch(e=>own.placeholder=e.message)},"Durchsuchen");
+  const box=h("div",{},h("label",{for:"own"},"Ordner"),own,browse);
+  const s=h("select",{id:"tg",onchange:()=>{box.hidden=s.value!==""}},t.map(x=>h("option",{value:x.path},x.label+" ("+size(x.free)+" frei)")),h("option",{value:""},"Anderer Ordner"));
+  box.hidden=t.length>0;
+  dialog(g.name+" holen",[h("p",{class:"dim"},size(g.size)+" von "+p.name+". Zum Spielen brauchst du das Spiel in deinem eigenen Account."),
+    h("label",{for:"tg"},"Wohin?"),s,box],"Holen",async()=>{
+      const target=s.value||own.value.trim();if(!target)throw new Error("Bitte einen Ordner wählen");
+      await api("download",{peer:p.id,game:g.id,target});tick()});
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>{x.setAttribute("aria-selected",x===b);$("#"+x.dataset.tab).hidden=x!==b});
+  if(b.dataset.tab==="set"&&S){$("#sname").value=S.name;$("#spin").value=S.pin;$("#saved").textContent=""}
+});
+$("#myfilter").oninput=()=>S&&renderMine();
+$("#allon").onclick=()=>act("share",{all:true,on:true});
+$("#alloff").onclick=()=>act("share",{all:true,on:false});
+$("#rescan").onclick=()=>act("scan");
+$("#addfolder").onclick=()=>{
+  const i=h("input",{type:"text",id:"fp",placeholder:"z. B. D:\\Spiele\\Minecraft"});
+  dialog("Spielordner hinzufügen",[h("p",{class:"dim"},"Für Spiele ohne Launcher. Wähle den Ordner des einzelnen Spiels."),h("label",{for:"fp"},"Ordner"),i,
+    h("button",{type:"button",style:"margin-top:8px",onclick:()=>api("pick").then(r=>{if(r.path)i.value=r.path}).catch(e=>i.placeholder=e.message)},"Durchsuchen")],
+    "Hinzufügen",async()=>{await api("folder/add",{path:i.value});tick()});
+};
+$("#addpeer").onclick=()=>{
+  const i=h("input",{type:"text",id:"ip",placeholder:"192.168.1.20"});
+  dialog("PC per IP hinzufügen",[h("label",{for:"ip"},"Die IP-Adresse steht auf dem anderen PC oben rechts im Programm."),i],"Hinzufügen",async()=>{await api("peer/add",{addr:i.value});tick()});
+};
+$("#save").onclick=()=>api("settings",{name:$("#sname").value,pin:$("#spin").value.trim()}).then(()=>{$("#saved").textContent="Gespeichert";tick()}).catch(fail);
+$("#fw").onclick=()=>act("firewall");
+$("#quit").onclick=()=>dialog("Programm beenden?",h("p",{},"Andere können dann keine Spiele mehr von dir holen. Laufende Übertragungen lassen sich später fortsetzen."),"Beenden",async()=>{
+  await api("quit");clearInterval(timer);document.body.replaceChildren(h("div",{class:"empty"},"Das Programm ist beendet. Du kannst dieses Fenster schließen."))});
+async function tick(){try{S=await api("state");render()}catch(e){$("#warn").hidden=false;$("#warn").textContent=e.message}}
+const timer=setInterval(tick,1000);tick();
+</script>
+</body>
+</html>
