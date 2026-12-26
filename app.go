@@ -32,6 +32,10 @@ type Config struct {
 	Folders []string        `json:"folders"`
 
 	NoUpdateCheck bool `json:"no_update_check"`
+
+	NoPush bool `json:"no_push"`
+
+	Copies map[string]string `json:"copies"` // geholte Spiele: ID und Zielordner
 }
 
 type App struct {
@@ -49,6 +53,10 @@ type App struct {
 	pins     map[string]string // eingegebene PINs anderer PCs, nur im Speicher
 
 	authMu sync.Mutex
+
+	notify     func(title, text string)
+	lastPoll   time.Time // letzte Abfrage der Oberfläche
+	toldHidden bool
 
 	srv peerServer
 	upd updater
@@ -75,6 +83,9 @@ func newApp(env Env, dataDir string, port int) (*App, error) {
 	}
 	if a.cfg.Shared == nil {
 		a.cfg.Shared = map[string]bool{}
+	}
+	if a.cfg.Copies == nil {
+		a.cfg.Copies = map[string]string{}
 	}
 	if a.cfg.ID == "" {
 		a.cfg.ID = randHex(8)
@@ -145,8 +156,10 @@ func (a *App) run() {
 }
 
 func (a *App) busy() bool {
-	if len(a.srv.uploads()) > 0 {
-		return true
+	for _, u := range a.srv.uploads() {
+		if u.State == upSending {
+			return true
+		}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

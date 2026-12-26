@@ -140,6 +140,9 @@ type peerError struct {
 	Msg  string
 }
 
+// doneKey trägt den Fortschritt zum Absender, damit er ihn anzeigen kann.
+type doneKey struct{}
+
 func (e *peerError) Error() string { return e.Msg }
 
 func (a *App) peerReq(ctx context.Context, id, method, path string, body []byte) (*http.Response, error) {
@@ -152,13 +155,16 @@ func (a *App) peerReq(ctx context.Context, id, method, path string, body []byte)
 	name = a.cfg.Name
 	a.mu.Unlock()
 	if addr == "" {
-		return nil, errors.New("PC nicht mehr gefunden")
+		return nil, errors.New("PC nicht erreichbar")
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://"+addr+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	if n, ok := ctx.Value(doneKey{}).(int64); ok {
+		req.Header.Set("X-Done", strconv.FormatInt(n, 10))
+	}
 	req.Header.Set("X-Name", strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 {
 			return -1
@@ -170,7 +176,7 @@ func (a *App) peerReq(ctx context.Context, id, method, path string, body []byte)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("Keine Verbindung zu %s. Läuft das Programm dort und ist die Firewall freigegeben?", addr)
+		return nil, fmt.Errorf("Keine Verbindung zu %s", addr)
 	}
 	if res.StatusCode == http.StatusUnauthorized && a.reauth(ctx, id, token) {
 		res.Body.Close()
@@ -195,7 +201,7 @@ func (a *App) peerJSON(ctx context.Context, id, method, path string, body []byte
 	}
 	defer res.Body.Close()
 	if err := json.NewDecoder(io.LimitReader(res.Body, limit)).Decode(v); err != nil {
-		return errors.New("Antwort des anderen PCs ist unlesbar")
+		return errors.New("Ungültige Antwort")
 	}
 	return nil
 }
@@ -247,12 +253,12 @@ func (a *App) connectManual(ctx context.Context, addr string) error {
 	if err != nil {
 		ip, err := netip.ParseAddr(addr)
 		if err != nil {
-			return errors.New("Bitte eine IP-Adresse eingeben, z. B. 192.168.1.20")
+			return errors.New("Ungültige IP-Adresse")
 		}
 		ap = netip.AddrPortFrom(ip, peerPort)
 	}
 	if !isLAN(ap.String()) {
-		return errors.New("Nur Adressen im lokalen Netz sind erlaubt")
+		return errors.New("Adresse liegt nicht im lokalen Netzwerk")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
@@ -262,15 +268,15 @@ func (a *App) connectManual(ctx context.Context, addr string) error {
 	}
 	res, err := peerHTTP.Do(req)
 	if err != nil {
-		return errors.New("Unter " + ap.String() + " antwortet niemand. Läuft das Programm dort und ist die Firewall freigegeben?")
+		return errors.New("Keine Verbindung zu " + ap.String())
 	}
 	defer res.Body.Close()
 	var in InfoResp
 	if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&in) != nil || in.App != appTag {
-		return errors.New("Unter " + ap.String() + " läuft ein anderes Programm")
+		return errors.New("LAN Game Share läuft nicht auf " + ap.String())
 	}
 	if in.ID == a.info().ID {
-		return errors.New("Das ist dieser PC")
+		return errors.New("Das ist die Adresse dieses PCs")
 	}
 	a.addPeer(in, ap.String(), true)
 	return nil

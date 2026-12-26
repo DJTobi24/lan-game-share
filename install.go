@@ -8,57 +8,47 @@ import (
 
 // register meldet das kopierte Spiel beim Launcher an, soweit das geht, und liefert die nächsten Schritte.
 func (a *App) register(fr *FilesResp, target, dest string) []string {
+	const check = "Dateien im Launcher überprüfen"
 	switch fr.Game.Launcher {
 	case LSteam:
 		lib := a.env.steamLibraryOf(target)
 		if lib == "" {
-			return []string{"Das Spiel liegt außerhalb einer Steam-Bibliothek, Steam erkennt es dort nicht automatisch."}
+			return []string{"Außerhalb der Steam-Bibliothek gespeichert: " + dest}
 		}
 		s, err := steamManifest(fr.Steam, fr.Game.Key, fr.DirName)
 		if err == nil {
 			err = writeNew(filepath.Join(lib, "steamapps", "appmanifest_"+fr.Game.Key+".acf"), []byte(s))
 		}
 		if err != nil {
-			return []string{"Der Eintrag bei Steam hat nicht geklappt: " + err.Error(),
-				"Klicke in Steam auf Installieren und wähle die Bibliothek " + lib + ". Steam findet die Dateien und prüft sie."}
+			return []string{"Steam-Eintrag fehlgeschlagen: " + err.Error(), "In Steam installieren, Bibliothek: " + lib}
 		}
-		return []string{"Steam komplett beenden (Steam > Beenden) und neu starten.",
-			"Rechtsklick auf das Spiel > Eigenschaften > Installierte Dateien > Dateien auf Fehler überprüfen."}
+		return []string{"Steam neu starten", "Eigenschaften > Installierte Dateien > Dateien auf Fehler überprüfen"}
 	case LEpic:
 		if err := a.env.registerEpic(fr.Epic, fr.Game.Key, dest); err != nil {
-			return []string{"Der Eintrag bei Epic hat nicht geklappt: " + err.Error(),
-				"Benenne den Ordner " + dest + " kurz um und starte die Installation in Epic an denselben Ort.",
-				"Brich sie nach etwa einem Prozent ab, beende Epic und ersetze den neuen Ordner durch den kopierten.",
-				"Setze die Installation fort. Epic prüft dann die vorhandenen Dateien."}
+			return []string{"Epic-Eintrag fehlgeschlagen: " + err.Error(),
+				"Ordner umbenennen: " + dest,
+				"Installation in Epic am selben Ort starten, bei 1 % abbrechen und Epic beenden",
+				"Neuen Ordner durch den kopierten ersetzen und Installation fortsetzen"}
 		}
-		return []string{"Epic Games Launcher komplett beenden (auch im Infobereich) und neu starten.",
-			"In der Bibliothek beim Spiel auf die drei Punkte > Verwalten > Überprüfen."}
+		return []string{"Epic Games Launcher neu starten", "Bibliothek > Spiel > Verwalten > Überprüfen"}
 	case LGOG:
-		return []string{"In GOG Galaxy beim Spiel: Installation verwalten > Ordner verknüpfen/importieren und diesen Ordner wählen: " + dest,
-			"Danach dort auf Überprüfen/Reparieren."}
+		return []string{"GOG Galaxy: Installation verwalten > Ordner importieren: " + dest, "Überprüfen/Reparieren"}
 	case LUbi:
-		return []string{"In Ubisoft Connect das Spiel öffnen und \"Installiertes Spiel suchen\" wählen: " + dest,
-			"Danach in den Spieleigenschaften die Dateien überprüfen."}
+		return []string{"Ubisoft Connect: Installiertes Spiel suchen: " + dest, check}
 	case LEA:
-		return []string{"In der EA App beim Spiel auf Herunterladen klicken und als Ort " + target + " wählen.",
-			"Die App findet die vorhandenen Dateien und lädt nur nach, was fehlt."}
+		return []string{"EA App: Herunterladen, Speicherort: " + target}
 	case LBnet:
-		return []string{"In Battle.net beim Spiel unter dem Installieren-Knopf auf \"Spiel lokalisieren\" klicken: " + dest,
-			"Danach über das Zahnrad Scannen und reparieren."}
+		return []string{"Battle.net: Spiel lokalisieren: " + dest, "Scannen und reparieren"}
 	case LRockstar:
-		return []string{"Im Rockstar Games Launcher unter Einstellungen nach installierten Spielen suchen lassen.",
-			"Taucht das Spiel nicht auf: Installation starten und als Ort " + dest + " wählen. Danach in den Spieleinstellungen die Integrität prüfen."}
+		return []string{"Rockstar Launcher: Einstellungen > Nach installierten Spielen suchen", "Sonst installieren, Speicherort: " + dest}
 	case LAmazon:
-		return []string{"In Amazon Games die Installation starten und als Ort " + target + " wählen.",
-			"Danach beim Spiel die Dateien überprüfen oder reparieren lassen."}
+		return []string{"Amazon Games: Installieren, Speicherort: " + target, check}
 	case LItch:
-		return []string{"In der itch-App unter Einstellungen > Installationsorte nach vorhandenen Spielen suchen lassen.",
-			"Das Spiel liegt hier: " + dest}
+		return []string{"itch: Einstellungen > Installationsorte durchsuchen: " + dest}
 	case LRiot:
-		return []string{"Installation im Riot Client starten und als Ort " + target + " wählen. Vorhandene Dateien werden geprüft."}
+		return []string{"Riot Client: Installieren, Speicherort: " + target}
 	}
-	return []string{"Der Ordner liegt hier: " + dest,
-		"Falls das Spiel nicht startet, fehlen oft nur Laufzeitpakete wie DirectX oder Visual C++."}
+	return []string{"Gespeichert in: " + dest}
 }
 
 type Target struct {
@@ -86,12 +76,12 @@ func (a *App) targets(launcher string) []Target {
 	}
 	if launcher == LSteam {
 		for _, l := range a.env.steamLibraries() {
-			add(filepath.Join(l, "steamapps", "common"), "Steam-Bibliothek "+l)
+			add(filepath.Join(l, "steamapps", "common"), l)
 		}
 	}
 	if launcher == LItch {
 		for _, l := range a.env.itchLocations() {
-			add(l, "itch-Ordner "+l)
+			add(l, l)
 		}
 	}
 	a.mu.Lock()

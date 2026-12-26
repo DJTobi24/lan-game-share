@@ -51,17 +51,17 @@ var hex32 = regexp.MustCompile(`^[0-9A-Fa-f]{32}$`)
 // registerEpic legt die .item-Datei an, damit der Epic Launcher das Spiel als installiert erkennt.
 func (e *Env) registerEpic(raw json.RawMessage, appName, dest string) error {
 	if e.EpicManifests == "" || !isDir(e.EpicManifests) {
-		return errors.New("Epic Games Launcher wurde nicht gefunden")
+		return errors.New("Epic Games Launcher nicht gefunden")
 	}
 	var m map[string]any
 	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.UseNumber()
 	if err := d.Decode(&m); err != nil {
-		return errors.New("Epic-Daten des Gegenübers sind unlesbar")
+		return errors.New("Epic-Daten ungültig")
 	}
 	guid, _ := m["InstallationGuid"].(string)
 	if !hex32.MatchString(guid) || m["AppName"] != appName {
-		return errors.New("Epic-Daten des Gegenübers sind unvollständig")
+		return errors.New("Epic-Daten unvollständig")
 	}
 	m["InstallLocation"] = dest
 	m["ManifestLocation"] = filepath.Join(dest, ".egstore")

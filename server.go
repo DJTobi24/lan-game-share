@@ -31,10 +31,40 @@ type listing struct {
 }
 
 type upload struct {
-	Who   string `json:"who"`
-	Game  string `json:"game"`
-	Bytes int64  `json:"bytes"`
-	last  time.Time
+	ID       string  `json:"id"`
+	Who      string  `json:"who"`
+	Game     string  `json:"game"`
+	Launcher string  `json:"launcher"`
+	Done     int64   `json:"done"`
+	Total    int64   `json:"total"`
+	Speed    float64 `json:"speed"`
+	State    string  `json:"state"`
+
+	last   time.Time
+	base   int64 // Stand laut Empfänger, dazu kommt, was seitdem gesendet wurde
+	since  int64
+	window int64 // Bytes seit der letzten Messung
+	mark   time.Time
+}
+
+const (
+	upSending = "sending"
+	upDone    = "done"
+	upStopped = "stopped"
+)
+
+func (u *upload) add(n int64, now time.Time) {
+	u.since += n
+	u.window += n
+	u.last = now
+	u.Done = min(u.base+u.since, u.Total)
+	if d := now.Sub(u.mark).Seconds(); d >= 1 {
+		s := float64(u.window) / d
+		if u.Speed == 0 {
+			u.Speed = s
+		}
+		u.Speed, u.window, u.mark = u.Speed*0.6+s*0.4, 0, now
+	}
 }
 
 type peerServer struct {
@@ -43,11 +73,12 @@ type peerServer struct {
 	tokens   map[string]bool
 	fails    map[string][]time.Time
 	ups      map[string]*upload
+	told     map[string]time.Time // wann zuletzt über diese Übertragung benachrichtigt wurde
 }
 
 func (s *peerServer) init() {
 	s.listings, s.tokens = map[string]*listing{}, map[string]bool{}
-	s.fails, s.ups = map[string][]time.Time{}, map[string]*upload{}
+	s.fails, s.ups, s.told = map[string][]time.Time{}, map[string]*upload{}, map[string]time.Time{}
 }
 
 func (s *peerServer) resetTokens() {
@@ -61,7 +92,11 @@ func (s *peerServer) uploads() []upload {
 	defer s.mu.Unlock()
 	out := []upload{}
 	for k, u := range s.ups {
-		if time.Since(u.last) > 10*time.Second {
+		keep := 15 * time.Second
+		if u.State != upSending {
+			keep = time.Minute // Ergebnis noch eine Weile zeigen
+		}
+		if time.Since(u.last) > keep {
 			delete(s.ups, k)
 			continue
 		}
@@ -86,6 +121,7 @@ type RemoteGame struct {
 	Name     string `json:"name"`
 	Size     int64  `json:"size"`
 	Partial  bool   `json:"partial"`
+	Dir      string `json:"dir"` // nur der Ordnername, nicht der Pfad
 }
 
 type FilesResp struct {
@@ -145,10 +181,11 @@ func (a *App) peerHandler() http.Handler {
 	}))
 	mux.HandleFunc("GET /v1/games/{id}/files", a.authed(a.handleFiles))
 	mux.HandleFunc("GET /v1/block", a.authed(a.handleBlock))
+	mux.HandleFunc("POST /v1/end", a.authed(a.handleEnd))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Browser schicken Origin mit. Webseiten sollen hier nichts abfragen können.
 		if !isLAN(r.RemoteAddr) || r.Header.Get("Origin") != "" {
-			httpErr(w, 403, "nur im lokalen Netz")
+			httpErr(w, 403, "Nur im lokalen Netzwerk verfügbar")
 			return
 		}
 		mux.ServeHTTP(w, r)
@@ -160,7 +197,7 @@ func remote(g *Game) RemoteGame {
 	if g.Launcher == LFolder {
 		key = "" // wäre der volle lokale Pfad
 	}
-	return RemoteGame{g.ID, g.Launcher, key, g.Name, g.Size, g.Partial}
+	return RemoteGame{g.ID, g.Launcher, key, g.Name, g.Size, g.Partial, filepath.Base(g.Dir)}
 }
 
 func (a *App) handleAuth(w http.ResponseWriter, r *http.Request) {
@@ -187,7 +224,7 @@ func (a *App) handleAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fails[ip] = recent
 	if len(recent) >= 5 {
-		httpErr(w, 429, "Zu viele falsche PINs. Bitte eine Minute warten.")
+		httpErr(w, 429, "Zu viele Fehlversuche. In einer Minute erneut versuchen.")
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(pin), []byte(in.PIN)) != 1 {
@@ -211,7 +248,7 @@ func (a *App) authed(next http.HandlerFunc) http.HandlerFunc {
 			ok := a.srv.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
 			a.srv.mu.Unlock()
 			if !ok {
-				httpErr(w, 401, "PIN nötig")
+				httpErr(w, 401, "PIN erforderlich")
 				return
 			}
 		}
@@ -222,12 +259,12 @@ func (a *App) authed(next http.HandlerFunc) http.HandlerFunc {
 func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 	g := a.sharedGame(r.PathValue("id"))
 	if g == nil {
-		httpErr(w, 404, "Dieses Spiel wird nicht mehr geteilt")
+		httpErr(w, 404, "Spiel ist nicht mehr freigegeben")
 		return
 	}
 	files, err := listFiles(g.Dir)
 	if err != nil {
-		httpErr(w, 500, "Spielordner ist nicht lesbar: "+err.Error())
+		httpErr(w, 500, "Spielordner nicht lesbar: "+err.Error())
 		return
 	}
 	l := &listing{id: randHex(12), game: g.ID, dir: g.Dir, files: files, used: time.Now()}
@@ -264,7 +301,7 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	g := a.sharedGame(l.game)
 	if g == nil {
-		httpErr(w, 404, "Dieses Spiel wird nicht mehr geteilt")
+		httpErr(w, 404, "Spiel ist nicht mehr freigegeben")
 		return
 	}
 	if e1 != nil || e2 != nil || i < 0 || i >= len(l.files) || l.files[i].D || off < 0 || off >= l.files[i].S {
@@ -274,47 +311,38 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 	fe := l.files[i]
 	root, err := os.OpenRoot(l.dir)
 	if err != nil {
-		httpErr(w, 500, "Spielordner ist nicht lesbar")
+		httpErr(w, 500, "Spielordner nicht lesbar")
 		return
 	}
 	defer root.Close()
 	f, err := root.Open(filepath.FromSlash(fe.P))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			httpErr(w, 409, "Datei gibt es nicht mehr: "+fe.P)
+			httpErr(w, 409, "Datei nicht gefunden: "+fe.P)
 		} else {
-			httpErr(w, 423, "Datei wird gerade benutzt: "+fe.P)
+			httpErr(w, 423, "Datei in Benutzung: "+fe.P)
 		}
 		return
 	}
 	defer f.Close()
 	if fi, err := f.Stat(); err != nil || fi.Size() != fe.S || fi.ModTime().Unix() != fe.M {
-		httpErr(w, 409, "Das Spiel wurde beim Absender gerade verändert (Update?): "+fe.P)
+		httpErr(w, 409, "Datei wurde geändert: "+fe.P)
 		return
 	}
 	n := min(blockSize, fe.S-off)
 	if _, err := f.ReadAt(make([]byte, 1), off); err != nil { // z. B. vom laufenden Spiel gesperrt
-		httpErr(w, 423, "Datei wird gerade benutzt: "+fe.P)
+		httpErr(w, 423, "Datei in Benutzung: "+fe.P)
 		return
 	}
 
-	who := r.Header.Get("X-Name")
-	if who == "" || len(who) > 60 {
-		who = hostOf(r.RemoteAddr)
-	}
-	uk := hostOf(r.RemoteAddr) + "|" + l.game
+	have, _ := strconv.ParseInt(r.Header.Get("X-Done"), 10, 64)
+	u := a.beginUpload(r, g, l, have)
 	w.Header().Set("Trailer", "X-Sha256")
 	w.Header().Set("Content-Type", "application/octet-stream")
 	h := sha256.New()
 	cw := &countWriter{w: w, h: h, tick: func(n int) {
 		s.mu.Lock()
-		u := s.ups[uk]
-		if u == nil {
-			u = &upload{Who: who, Game: g.Name}
-			s.ups[uk] = u
-		}
-		u.Bytes += int64(n)
-		u.last = time.Now()
+		u.add(int64(n), time.Now())
 		s.mu.Unlock()
 	}}
 	buf := make([]byte, 1<<20)
@@ -335,4 +363,63 @@ func (c *countWriter) Write(b []byte) (int, error) {
 	n, err := c.w.Write(b)
 	c.tick(n)
 	return n, err
+}
+
+// beginUpload merkt sich, wer gerade was holt, und benachrichtigt beim ersten Block.
+func (a *App) beginUpload(r *http.Request, g *Game, l *listing, have int64) *upload {
+	s, now := &a.srv, time.Now()
+	key := hostOf(r.RemoteAddr) + "|" + l.game
+	s.mu.Lock()
+	u := s.ups[key]
+	if u == nil || u.State != upSending {
+		who := cleanText(r.Header.Get("X-Name"), 40)
+		if who == "" {
+			who = hostOf(r.RemoteAddr)
+		}
+		u = &upload{ID: gameID("up", key), Who: who, Game: g.Name, Launcher: g.Launcher, State: upSending, mark: now}
+		for _, f := range l.files {
+			u.Total += f.S
+		}
+		s.ups[key] = u
+	}
+	u.base, u.since, u.last = max(0, min(have, u.Total)), 0, now
+	u.Done = u.base
+	tell := now.Sub(s.told[key]) > 10*time.Minute // nicht bei jedem Fortsetzen
+	if tell {
+		s.told[key] = now
+	}
+	s.mu.Unlock()
+	if tell {
+		go a.push("Upload gestartet", u.Game+" an "+u.Who)
+	}
+	return u
+}
+
+// handleEnd: Der Empfänger meldet, dass er fertig ist oder angehalten hat.
+func (a *App) handleEnd(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Game string `json:"game"`
+		OK   bool   `json:"ok"`
+	}
+	if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&in) != nil {
+		httpErr(w, 400, "ungültige Anfrage")
+		return
+	}
+	key := hostOf(r.RemoteAddr) + "|" + in.Game
+	s := &a.srv
+	s.mu.Lock()
+	u := s.ups[key]
+	done := u != nil && u.State == upSending && in.OK
+	if u != nil && u.State == upSending {
+		u.State, u.Speed, u.last = upStopped, 0, time.Now()
+		if in.OK {
+			u.State, u.Done = upDone, u.Total
+			delete(s.told, key)
+		}
+	}
+	s.mu.Unlock()
+	if done {
+		go a.push("Upload abgeschlossen", u.Game+" an "+u.Who)
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }

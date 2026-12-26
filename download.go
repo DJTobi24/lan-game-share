@@ -64,17 +64,17 @@ func (a *App) kick() {
 
 func (a *App) enqueue(peerID string, g RemoteGame, target string) error {
 	if !filepath.IsAbs(target) {
-		return errors.New("Bitte einen vollständigen Ordnerpfad angeben")
+		return errors.New("Vollständiger Ordnerpfad erforderlich")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p := a.peers[peerID]
 	if p == nil {
-		return errors.New("PC nicht mehr gefunden")
+		return errors.New("PC nicht erreichbar")
 	}
 	for _, j := range a.jobs {
 		if j.Game.ID == g.ID && (j.State == stQueued || j.State == stRunning) {
-			return errors.New("Dieses Spiel wird schon geladen")
+			return errors.New("Spiel wird bereits geladen")
 		}
 	}
 	a.jobs = append(a.jobs, &Job{ID: randHex(6), PeerID: peerID, PeerName: p.Name, Game: g,
@@ -121,7 +121,7 @@ func (a *App) jobAction(id, action string) error {
 		}
 	case "remove", "discard":
 		if active {
-			return errors.New("Bitte zuerst anhalten")
+			return errors.New("Übertragung ist noch aktiv")
 		}
 		if action == "discard" && j.State != stDone && j.Dest != "" {
 			if m, ok := readMarker(j.Dest); ok && m.Game == j.Game.ID {
@@ -176,10 +176,25 @@ func (a *App) jobLoop() {
 				j.State, j.Error = stError, err.Error()
 			}
 			a.mu.Unlock()
-			if err == nil {
+			a.reportEnd(j, err == nil)
+			switch {
+			case err == nil:
 				go a.scan()
+				a.push("Kopieren abgeschlossen", j.Game.Name+" von "+j.PeerName)
+			case !stopped:
+				a.push("Kopieren fehlgeschlagen", j.Game.Name+": "+err.Error())
 			}
 		}
+	}
+}
+
+// reportEnd sagt dem Absender Bescheid. Klappt das nicht, verschwindet die Anzeige dort von selbst.
+func (a *App) reportEnd(j *Job, ok bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	b, _ := json.Marshal(map[string]any{"game": j.Game.ID, "ok": ok})
+	if res, err := a.peerReq(ctx, j.PeerID, "POST", "/v1/end", b); err == nil {
+		res.Body.Close()
 	}
 }
 
@@ -221,7 +236,7 @@ func (a *App) fetchListing(ctx context.Context, j *Job) (*FilesResp, string, err
 		return nil, "", err
 	}
 	if fr.Game.ID != j.Game.ID || len(fr.Files) == 0 {
-		return nil, "", errors.New("Der andere PC hat keine Dateien für dieses Spiel gemeldet")
+		return nil, "", errors.New("Keine Dateien gefunden")
 	}
 	h := sha256.New()
 	seen := map[string]bool{}
@@ -244,14 +259,14 @@ func (a *App) fetchListing(ctx context.Context, j *Job) (*FilesResp, string, err
 
 func writeHelp(err error) error {
 	if errors.Is(err, os.ErrPermission) {
-		return errors.New("Keine Schreibrechte im Zielordner. Wähle einen anderen Ordner oder starte das Programm als Administrator.")
+		return errors.New("Keine Schreibrechte im Zielordner")
 	}
 	return err
 }
 
 func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	j.done.Store(0)
-	a.step(j, "Dateiliste wird geholt")
+	a.step(j, "Dateiliste wird geladen")
 	fr, sig, err := a.fetchListing(ctx, j)
 	if err != nil {
 		return nil, err
@@ -260,7 +275,7 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	if lib := a.env.steamLibraryOf(j.Target); lib != "" && fr.Game.Launcher == LSteam {
 		for _, l := range a.env.steamLibraries() {
 			if _, err := os.Stat(filepath.Join(l, "steamapps", "appmanifest_"+fr.Game.Key+".acf")); err == nil {
-				return nil, errors.New("Steam kennt dieses Spiel hier schon (installiert oder Download begonnen). Bitte zuerst in Steam deinstallieren.")
+				return nil, errors.New("Spiel ist in Steam bereits vorhanden")
 			}
 		}
 	}
@@ -268,11 +283,11 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	// Vorhandene Ordner nur anfassen, wenn sie von einer abgebrochenen Übertragung stammen.
 	old, resumed := readMarker(dest)
 	if resumed && old.Game != fr.Game.ID {
-		return nil, errors.New("Im Zielordner liegt eine unfertige Kopie eines anderen Spiels: " + dest)
+		return nil, errors.New("Ordner wird bereits verwendet: " + dest)
 	}
 	if !resumed {
 		if es, err := os.ReadDir(dest); err == nil && len(es) > 0 {
-			return nil, errors.New("Der Ordner existiert schon und wird nicht überschrieben: " + dest)
+			return nil, errors.New("Ordner existiert bereits: " + dest)
 		}
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
@@ -289,7 +304,12 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	}
 	a.mu.Lock()
 	j.Dest = dest
+	a.cfg.Copies[fr.Game.ID] = dest
+	err = a.saveLocked()
 	a.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 
 	// Spielt der Absender gerade, sind einzelne Dateien gesperrt oder ändern sich.
 	// Die werden übersprungen und in einem neuen Durchgang noch einmal versucht.
@@ -306,7 +326,7 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 				return nil, err
 			}
 			if fr.DirName != dir {
-				return nil, errors.New("Das Spiel wurde beim Absender verschoben")
+				return nil, errors.New("Spiel wurde beim Absender verschoben")
 			}
 			j.done.Store(0)
 		}
@@ -331,14 +351,14 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	}
 	list := strings.Join(names, ", ")
 	if lost > 64<<20 || len(skipped) > 50 {
-		return nil, fmt.Errorf("%d Dateien sind beim Absender gesperrt oder ändern sich gerade (z. B. %s). Dort das Spiel schließen oder das Update abwarten, dann auf Fortsetzen klicken.", len(skipped), list)
+		return nil, fmt.Errorf("%d Dateien beim Absender in Benutzung (z. B. %s)", len(skipped), list)
 	}
 
-	a.step(j, "Spiel wird eingetragen")
+	a.step(j, "Launcher-Eintrag wird erstellt")
 	removeParts(root)
 	hints := a.register(fr, j.Target, dest)
 	if len(skipped) > 0 {
-		hints = append([]string{fmt.Sprintf("Diese Dateien waren beim Absender in Benutzung und fehlen: %s (insgesamt %d). Lass den Launcher die Dateien überprüfen.", list, len(skipped))}, hints...)
+		hints = append([]string{fmt.Sprintf("Übersprungen, da in Benutzung: %s (%d)", list, len(skipped))}, hints...)
 	}
 	j.done.Store(j.Total)
 	if err := patiently(ctx, func() error { return root.Remove(markerName) }); err != nil {
@@ -351,7 +371,7 @@ var retryPause = 3 * time.Second
 
 // copyPass kopiert alles, was im Zielordner noch fehlt, und liefert die übersprungenen Dateien.
 func (a *App) copyPass(ctx context.Context, j *Job, root *os.Root, dest string, fr *FilesResp, sig string) ([]FileEntry, error) {
-	a.step(j, "Vorhandene Dateien werden geprüft")
+	a.step(j, "Dateien werden geprüft")
 	var have, total int64
 	todo := []int{}
 	for i, f := range fr.Files {
@@ -377,7 +397,7 @@ func (a *App) copyPass(ctx context.Context, j *Job, root *os.Root, dest string, 
 	j.Total = total
 	a.mu.Unlock()
 	if free, err := freeSpace(dest); err == nil && free < total-have+(256<<20) {
-		return nil, fmt.Errorf("Zu wenig Speicherplatz: %.1f GB nötig, %.1f GB frei", gb(total-have), gb(free))
+		return nil, fmt.Errorf("Zu wenig Speicherplatz (%.1f GB benötigt, %.1f GB frei)", gb(total-have), gb(free))
 	}
 
 	a.step(j, "Dateien werden kopiert")
@@ -430,8 +450,8 @@ feed:
 }
 
 var (
-	errSkip    = errors.New("Datei beim Absender gesperrt oder verändert")
-	errChanged = errors.New("Das Spiel wurde beim Absender verändert. Bitte auf Fortsetzen klicken.")
+	errSkip    = errors.New("Datei in Benutzung")
+	errChanged = errors.New("Spiel wurde beim Absender geändert")
 )
 
 // partName enthält Größe und Zeitstempel, damit nie Teile verschiedener Versionen gemischt werden.
@@ -547,7 +567,7 @@ func (a *App) fetchFile(ctx context.Context, j *Job, root *os.Root, fe FileEntry
 						return err
 					}
 				case 401:
-					return errors.New("Die PIN wurde geändert. Wähle den PC in der Liste erneut aus und gib die neue PIN ein, dann auf Fortsetzen klicken.")
+					return errors.New("PIN wurde geändert")
 				case 404:
 					return err
 				case 409, 423:
@@ -583,6 +603,7 @@ func (d *diskError) Error() string { return d.err.Error() }
 func (a *App) fetchBlock(ctx context.Context, j *Job, f *os.File, lid string, idx int, off, n int64) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	ctx = context.WithValue(ctx, doneKey{}, j.done.Load())
 	res, err := a.peerReq(ctx, j.PeerID, "GET", fmt.Sprintf("/v1/block?l=%s&i=%d&o=%d", lid, idx, off), nil)
 	if err != nil {
 		return err
@@ -606,7 +627,7 @@ func (a *App) fetchBlock(ctx context.Context, j *Job, f *os.File, lid string, id
 		dog.Reset(30 * time.Second)
 		if m > 0 {
 			if got+int64(m) > n {
-				return errors.New("Der andere PC hat zu viele Daten geschickt")
+				return errors.New("Ungültige Daten empfangen")
 			}
 			h.Write(buf[:m])
 			if _, werr := f.WriteAt(buf[:m], off+got); werr != nil {
@@ -619,11 +640,11 @@ func (a *App) fetchBlock(ctx context.Context, j *Job, f *os.File, lid string, id
 			break
 		}
 		if rerr != nil {
-			return errors.New("Verbindung zum anderen PC unterbrochen")
+			return errors.New("Verbindung unterbrochen")
 		}
 	}
 	if got != n || res.Trailer.Get("X-Sha256") != hex.EncodeToString(h.Sum(nil)) {
-		return errors.New("Prüfsumme stimmt nicht")
+		return errors.New("Prüfsumme ungültig")
 	}
 	return nil
 }

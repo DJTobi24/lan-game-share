@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="web/icon.png" width="96" alt="">
+
 # LAN Game Share
 
 **Installierte Spiele auf der LAN-Party von PC zu PC kopieren, statt sie neu herunterzuladen.**
@@ -22,17 +24,19 @@ Einer hat das Spiel schon, die anderen wollen mitspielen, und das Internet ist z
 > Kopiert werden nur Spieldateien. Zum Spielen braucht jeder das Spiel im eigenen Account.
 
 > [!NOTE]
-> Version 0.1.1 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests, auch unter Windows, aber noch nicht mit echten Launchern. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
+> Version 0.1.2 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests, auch unter Windows, aber noch nicht mit echten Launchern. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
 
 ## Was es kann
 
-- **Findet die anderen PCs von selbst**, notfalls verbindest du dich per IP-Adresse
-- **Erkennt deine Spiele** bei zehn Launchern, andere Spielordner fügst du von Hand hinzu
-- **Du entscheidest, was geteilt wird**, auf Wunsch mit PIN
-- **Setzt Abbrüche fort**, bereits kopierte Daten bleiben erhalten
-- **Prüft jede Datei** beim Kopieren mit SHA-256
-- **Überschreibt nie** einen vorhandenen Spielordner
-- **Erinnert an neue Versionen** und aktualisiert sich auf Klick selbst
+- **Automatische Suche** nach anderen PCs, alternativ per IP-Adresse
+- **Zehn Launcher** werden erkannt, weitere Spielordner lassen sich hinzufügen
+- **Freigabe pro Spiel**, optional mit PIN
+- **Status in der Liste**: installiert, kopiert oder angefangen
+- **Läuft im Hintergrund** mit Symbol neben der Uhr und Benachrichtigungen
+- **Fortsetzen** nach Abbrüchen
+- **SHA-256-Prüfung** aller übertragenen Daten
+- **Kein Überschreiben** vorhandener Spielordner
+- **Updates** direkt im Programm
 
 ## Loslegen
 
@@ -40,15 +44,15 @@ Einer hat das Spiel schon, die anderen wollen mitspielen, und das Internet ist z
 2. Windows warnt beim ersten Start, weil die Datei nicht signiert ist: **Weitere Informationen > Trotzdem ausführen**.
 3. Fragt die Firewall, private **und** öffentliche Netzwerke erlauben.
 
-**Spiele teilen:** Unter **Meine Spiele teilen** die gewünschten Spiele einschalten. Eine PIN legst du unter **Einstellungen** fest.
+**Spiele teilen:** Unter **Freigaben** die gewünschten Spiele einschalten. Eine PIN lässt sich unter **Einstellungen** festlegen.
 
-**Spiele holen:** Unter **Spiele holen** den PC auswählen, auf **Holen** klicken und die Bibliothek wählen. Danach zeigt das Programm die letzten Schritte für den jeweiligen Launcher an.
+**Spiele holen:** Unter **Spiele** den PC auswählen, auf **Holen** klicken und die Bibliothek wählen. Danach zeigt das Programm die letzten Schritte für den jeweiligen Launcher an.
 
 | Freigeben | Ziel wählen |
 | --- | --- |
 | ![Eigene Spiele freigeben](docs/spiele-teilen.png) | ![Zielordner auswählen](docs/ziel-waehlen.png) |
 
-Das Programm läuft weiter, wenn du das Fenster schließt. Ein erneuter Start öffnet es wieder, **Beenden** schließt es ganz.
+Das Programm läuft weiter, wenn du das Fenster schließt. Du findest es unten rechts neben der Uhr: Ein Klick öffnet das Fenster, ein Rechtsklick zeigt **Beenden**.
 
 ## Unterstützte Launcher
 
@@ -75,8 +79,8 @@ Lass den Launcher die Dateien nach dem Kopieren einmal überprüfen oder reparie
 <summary><b>Die PCs finden sich nicht</b></summary>
 
 1. Beide PCs müssen im selben Netzwerk sein, und das Programm muss auf beiden laufen.
-2. Auf beiden PCs **Einstellungen > Firewall freigeben** anklicken.
-3. Hilft das nicht: **PC per IP hinzufügen**. Die IP-Adresse steht auf dem anderen PC oben rechts im Programm.
+2. Auf beiden PCs unter **Einstellungen > Firewall** auf **Freigeben** klicken.
+3. Hilft das nicht: **PC hinzufügen**. Die IP-Adresse steht auf dem anderen PC oben rechts im Programm.
 
 Gäste-WLANs trennen Geräte oft voneinander. Dann hilft nur ein anderes Netz oder ein Kabel.
 </details>
@@ -94,13 +98,13 @@ Einen anderen Ordner wählen oder das Programm per Rechtsklick als Administrator
 </details>
 
 <details>
-<summary><b>„Der Ordner existiert schon“</b></summary>
+<summary><b>„Ordner existiert bereits“</b></summary>
 
 Im Ziel liegt bereits ein Ordner mit diesem Namen, oft ein Rest einer alten Installation. Das Programm rührt ihn nicht an. Verschiebe ihn oder lösche ihn selbst, wenn du ihn nicht mehr brauchst.
 </details>
 
 <details>
-<summary><b>„Dateien sind beim Absender gesperrt“</b></summary>
+<summary><b>„Dateien beim Absender in Benutzung“</b></summary>
 
 Auf dem anderen PC läuft das Spiel gerade oder es wird aktualisiert. Dort das Spiel schließen und auf **Fortsetzen** klicken. Bereits Kopiertes bleibt erhalten.
 </details>
@@ -119,9 +123,7 @@ Mit **Ordner hinzufügen** kannst du es sofort teilen. Melde es bitte trotzdem a
 
 ## Ist das sicher?
 
-Du musst uns nicht glauben, du kannst nachsehen:
-
-| Versprechen | Im Code |
+| Eigenschaft | Im Code |
 | --- | --- |
 | Spiele werden nur im lokalen Netz übertragen, ohne Telemetrie und Werbung | [`peers.go`](peers.go) |
 | Einzige Internetverbindung: die Frage bei GitHub nach einer neuen Version. Sie ist abschaltbar, installiert wird nur auf Klick | [`update.go`](update.go) |

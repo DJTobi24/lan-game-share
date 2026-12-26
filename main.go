@@ -77,7 +77,7 @@ func main() {
 		if err := a.discover(ctx); err != nil {
 			log.Println("Suche:", err)
 			a.mu.Lock()
-			u.warn = "Die automatische Suche ist nicht verfügbar. Verbinde andere PCs über ihre IP-Adresse."
+			u.warn = "Automatische Suche nicht verfügbar. PCs per IP hinzufügen."
 			a.mu.Unlock()
 		}
 	}()
@@ -91,15 +91,21 @@ func main() {
 	if err := os.WriteFile(urlFile, []byte(url), 0o600); err != nil {
 		fatal(err)
 	}
+	icon := startTray(func() { openUI(url) }, quit)
+	a.mu.Lock()
+	a.notify = icon.notify
+	a.mu.Unlock()
+	go a.trayLoop(ctx, icon)
 	open(url)
 	<-ctx.Done()
+	icon.close()
 	os.Remove(urlFile)
 	if next != "" {
 		// Ports freigeben, damit die neue Version sie übernehmen kann.
 		uln.Close()
 		pln.Close()
 		if err := exec.Command(next, os.Args[1:]...).Start(); err != nil {
-			fatal(fmt.Errorf("Das Update ist installiert, bitte starte das Programm neu: %w", err))
+			fatal(fmt.Errorf("Neustart nach Update fehlgeschlagen: %w", err))
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -191,4 +192,23 @@ func TestUpdateExe(t *testing.T) {
 	}
 	api("quit", &ok)
 	time.Sleep(1500 * time.Millisecond)
+}
+
+// Das Symbol neben der Uhr braucht einen Desktop. Auf den Testrechnern von GitHub gibt es einen.
+func TestTray(t *testing.T) {
+	if n := unsafe.Sizeof(notifyIconData{}); n != 976 {
+		t.Fatal("notifyIconData hat die falsche Größe: ", n)
+	}
+	if os.Getenv("LGS_EXE") == "" || os.Getenv("LGS_WINE") != "" {
+		t.Skip("kein Desktop")
+	}
+	tr := startTray(func() {}, func() {})
+	defer tr.close()
+	<-tr.ready
+	if tr.wnd == 0 || !tr.ok {
+		t.Fatalf("Symbol fehlt: Fenster %v, Symbol %v", tr.wnd != 0, tr.ok)
+	}
+	tr.setTip("LAN Game Share\nTest")
+	tr.notify("Titel", strings.Repeat("ä", 400))
+	time.Sleep(500 * time.Millisecond)
 }

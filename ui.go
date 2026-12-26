@@ -62,6 +62,7 @@ func (u *uiServer) state() any {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	upd.Auto = !a.cfg.NoUpdateCheck
+	a.lastPoll = time.Now()
 	games := []uiGame{}
 	have := map[string]bool{}
 	for _, g := range a.games {
@@ -90,7 +91,7 @@ func (u *uiServer) state() any {
 		jobs = append(jobs, b)
 	}
 	return map[string]any{"version": version, "name": a.cfg.Name, "pin": a.cfg.PIN, "ips": ips, "port": a.port,
-		"scanning": a.scanning, "games": games, "peers": peers, "jobs": jobs, "uploads": ups, "warn": u.warn, "update": upd}
+		"scanning": a.scanning, "games": games, "peers": peers, "jobs": jobs, "uploads": ups, "warn": u.warn, "update": upd, "push": !a.cfg.NoPush}
 }
 
 var pinRe = regexp.MustCompile(`^[0-9]{4,12}$`)
@@ -129,10 +130,10 @@ func (u *uiServer) handler() http.Handler {
 	api("settings", func(_ context.Context, in uiReq) (any, error) {
 		in.Name = strings.TrimSpace(in.Name)
 		if in.Name == "" || len(in.Name) > 60 {
-			return nil, errors.New("Bitte einen Namen mit höchstens 60 Zeichen eingeben")
+			return nil, errors.New("Name: 1 bis 60 Zeichen")
 		}
 		if in.PIN != "" && !pinRe.MatchString(in.PIN) {
-			return nil, errors.New("Die PIN muss aus 4 bis 12 Ziffern bestehen")
+			return nil, errors.New("PIN: 4 bis 12 Ziffern")
 		}
 		a.mu.Lock()
 		changed := a.cfg.PIN != in.PIN
@@ -165,15 +166,15 @@ func (u *uiServer) handler() http.Handler {
 	api("folder/add", func(_ context.Context, in uiReq) (any, error) {
 		p := filepath.Clean(strings.Trim(strings.TrimSpace(in.Path), `"`))
 		if !filepath.IsAbs(p) || !isDir(p) {
-			return nil, errors.New("Diesen Ordner gibt es nicht")
+			return nil, errors.New("Ordner nicht gefunden")
 		}
 		if filepath.Dir(p) == p {
-			return nil, errors.New("Ein ganzes Laufwerk kann nicht geteilt werden, bitte den Spielordner wählen")
+			return nil, errors.New("Laufwerke können nicht freigegeben werden")
 		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if slices.ContainsFunc(a.cfg.Folders, func(f string) bool { return samePath(f, p) }) {
-			return nil, errors.New("Dieser Ordner ist schon in der Liste")
+			return nil, errors.New("Ordner ist bereits vorhanden")
 		}
 		a.cfg.Folders = append(a.cfg.Folders, p)
 		go a.scan()
@@ -196,7 +197,7 @@ func (u *uiServer) handler() http.Handler {
 		if err := a.peerJSON(ctx, in.ID, "GET", "/v1/games", nil, 16<<20, &gs); err != nil {
 			return nil, err
 		}
-		return map[string]any{"games": gs}, nil
+		return map[string]any{"games": a.present(gs)}, nil
 	})
 	api("targets", func(_ context.Context, in uiReq) (any, error) {
 		return map[string]any{"targets": a.targets(in.Launcher)}, nil
@@ -211,10 +212,21 @@ func (u *uiServer) handler() http.Handler {
 				return nil, a.enqueue(in.Peer, g, strings.Trim(strings.TrimSpace(in.Target), `"`))
 			}
 		}
-		return nil, errors.New("Dieses Spiel wird nicht mehr geteilt")
+		return nil, errors.New("Spiel ist nicht mehr freigegeben")
 	})
 	api("job", func(_ context.Context, in uiReq) (any, error) { return nil, a.jobAction(in.ID, in.Action) })
 	api("firewall", func(context.Context, uiReq) (any, error) { return nil, setupFirewall() })
+	api("closed", func(context.Context, uiReq) (any, error) { go a.uiClosed(); return nil, nil })
+	api("push", func(_ context.Context, in uiReq) (any, error) {
+		a.mu.Lock()
+		a.cfg.NoPush = !in.On
+		err := a.saveLocked()
+		a.mu.Unlock()
+		if in.On && err == nil {
+			a.push("LAN Game Share", "Benachrichtigungen aktiviert")
+		}
+		return nil, err
+	})
 	api("update/check", func(ctx context.Context, _ uiReq) (any, error) { return nil, a.upd.check(ctx) })
 	api("update/install", func(context.Context, uiReq) (any, error) { return nil, a.installUpdate(u.restart) })
 	api("update/auto", func(_ context.Context, in uiReq) (any, error) {
@@ -227,6 +239,11 @@ func (u *uiServer) handler() http.Handler {
 	api("quit", func(context.Context, uiReq) (any, error) {
 		time.AfterFunc(300*time.Millisecond, u.quit)
 		return nil, nil
+	})
+	mux.HandleFunc("GET /icon.png", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := webFS.ReadFile("web/icon.png")
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(b)
 	})
 	mux.HandleFunc("GET /fonts/{name}", func(w http.ResponseWriter, r *http.Request) {
 		b, err := webFS.ReadFile("web/fonts/" + r.PathValue("name"))
@@ -248,7 +265,7 @@ func (u *uiServer) handler() http.Handler {
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'")
 		if r.Host != u.host { // schützt vor DNS-Rebinding
 			http.Error(w, "forbidden", 403)
 			return

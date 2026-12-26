@@ -31,7 +31,7 @@ const (
 
 // Als Variablen, damit der Test einen eigenen Server einsetzen kann (nur beim Bauen möglich).
 var (
-	version = "0.1.1"
+	version = "0.1.2"
 	ghAPI   = "https://api.github.com"
 	ghWeb   = "https://github.com"
 )
@@ -91,11 +91,11 @@ func webGet(ctx context.Context, url string, limit int64, progress func(done, to
 	req.Header.Set("User-Agent", "lan-game-share")
 	res, err := webHTTP.Do(req)
 	if err != nil {
-		return nil, errors.New("GitHub ist nicht erreichbar. Gibt es hier Internet?")
+		return nil, errors.New("Keine Verbindung zu GitHub")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("GitHub antwortet mit Fehler %d, bitte später noch einmal versuchen", res.StatusCode)
+		return nil, fmt.Errorf("GitHub-Fehler %d", res.StatusCode)
 	}
 	var b bytes.Buffer
 	buf := make([]byte, 64<<10)
@@ -103,7 +103,7 @@ func webGet(ctx context.Context, url string, limit int64, progress func(done, to
 		n, err := res.Body.Read(buf)
 		b.Write(buf[:n])
 		if int64(b.Len()) > limit {
-			return nil, errors.New("Antwort von GitHub ist zu groß")
+			return nil, errors.New("Ungültige Antwort von GitHub")
 		}
 		if progress != nil {
 			progress(int64(b.Len()), res.ContentLength)
@@ -112,7 +112,7 @@ func webGet(ctx context.Context, url string, limit int64, progress func(done, to
 			return b.Bytes(), nil
 		}
 		if err != nil {
-			return nil, errors.New("Download abgebrochen, bitte noch einmal versuchen")
+			return nil, errors.New("Download abgebrochen")
 		}
 	}
 }
@@ -148,7 +148,7 @@ func (u *updater) check(ctx context.Context) error {
 		Tag string `json:"tag_name"`
 	}
 	if err == nil && json.Unmarshal(b, &rel) != nil {
-		err = errors.New("Antwort von GitHub ist unlesbar")
+		err = errors.New("Ungültige Antwort von GitHub")
 	}
 	if v := strings.TrimPrefix(rel.Tag, "v"); err == nil && verRe.MatchString(v) {
 		u.mu.Lock()
@@ -181,7 +181,7 @@ func (u *updater) fetch(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	if h := sha256.Sum256(exe); hex.EncodeToString(h[:]) != want {
-		return nil, errors.New("Die Prüfsumme des Updates stimmt nicht. Es wurde nichts verändert.")
+		return nil, errors.New("Prüfsumme des Updates ungültig")
 	}
 	return exe, nil
 }
@@ -191,7 +191,7 @@ func swap(ctx context.Context, path string, exe []byte) error {
 	neu, alt := path+".neu", path+".alt"
 	os.Remove(neu)
 	if err := os.WriteFile(neu, exe, 0o755); err != nil {
-		return errors.New("Keine Schreibrechte im Programmordner. Lade die neue Version bitte über die Download-Seite.")
+		return errors.New("Keine Schreibrechte im Programmordner")
 	}
 	if err := patiently(ctx, func() error {
 		if err := os.Remove(alt); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -200,12 +200,12 @@ func swap(ctx context.Context, path string, exe []byte) error {
 		return os.Rename(path, alt)
 	}); err != nil {
 		os.Remove(neu)
-		return errors.New("Das Programm ließ sich nicht ersetzen. Lade die neue Version bitte über die Download-Seite.")
+		return errors.New("Update fehlgeschlagen")
 	}
 	if err := patiently(ctx, func() error { return os.Rename(neu, path) }); err != nil {
 		os.Rename(alt, path) // alten Stand wiederherstellen
 		os.Remove(neu)
-		return errors.New("Das Programm ließ sich nicht ersetzen, die alte Version bleibt aktiv.")
+		return errors.New("Update fehlgeschlagen")
 	}
 	return nil
 }
@@ -214,26 +214,26 @@ func swap(ctx context.Context, path string, exe []byte) error {
 func (a *App) installUpdate(restart func(exe string)) error {
 	inf := a.upd.info()
 	if !inf.Install {
-		return errors.New("Das geht nur unter Windows")
+		return errors.New("Nur unter Windows verfügbar")
 	}
 	if !inf.Available {
-		return errors.New("Es gibt keine neuere Version")
+		return errors.New("Bereits aktuell")
 	}
 	if a.busy() {
-		return errors.New("Gerade läuft noch eine Übertragung. Bitte erst fertig kopieren lassen.")
+		return errors.New("Während einer Übertragung nicht möglich")
 	}
 	path, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	if !a.upd.begin("loading") {
-		return errors.New("Das Update läuft schon")
+		return errors.New("Update läuft bereits")
 	}
 	go func() {
 		ctx := context.Background()
 		exe, err := a.upd.fetch(ctx)
 		if err == nil && a.busy() {
-			err = errors.New("Inzwischen läuft eine Übertragung. Bitte erst fertig kopieren lassen.")
+			err = errors.New("Während einer Übertragung nicht möglich")
 		}
 		if err == nil {
 			err = swap(ctx, path, exe)
@@ -250,7 +250,7 @@ func (a *App) installUpdate(restart func(exe string)) error {
 }
 
 func (a *App) updateLoop(ctx context.Context) {
-	wait := 2 * time.Second
+	wait, told := 2*time.Second, ""
 	for {
 		select {
 		case <-ctx.Done():
@@ -263,6 +263,10 @@ func (a *App) updateLoop(ctx context.Context) {
 		wait = 6 * time.Hour
 		if !off && a.upd.check(ctx) != nil {
 			wait = 30 * time.Minute // auf LAN-Partys oft normal: kein Internet
+		}
+		if i := a.upd.info(); !off && i.Available && i.Latest != told {
+			told = i.Latest
+			a.push("Update verfügbar", "Version "+i.Latest)
 		}
 	}
 }

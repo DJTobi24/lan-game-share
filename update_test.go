@@ -85,3 +85,17 @@ func TestUpdateRejected(t *testing.T) {
 		t.Fatal("ungültige Version angenommen")
 	}
 }
+
+func TestIconServed(t *testing.T) {
+	a, err := newApp(Env{}, t.TempDir(), 1)
+	must(t, err)
+	u := &uiServer{a: a, token: "x", host: "127.0.0.1:5"}
+	r := httptest.NewRequest("GET", "/icon.png", nil)
+	r.Host = u.host
+	r.Header.Set("Cookie", "lgs=x")
+	w := httptest.NewRecorder()
+	u.handler().ServeHTTP(w, r)
+	if w.Code != 200 || !strings.HasPrefix(w.Body.String(), "\x89PNG") {
+		t.Fatal(w.Code)
+	}
+}

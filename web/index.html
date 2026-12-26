@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LAN Game Share</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png">
 <style>
 @font-face{font-family:VT;src:url(/fonts/vt323.woff2) format("woff2")}
 @font-face{font-family:Press;src:url(/fonts/pressstart.woff2) format("woff2")}
@@ -53,26 +54,39 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .row:first-child{border-top:0}
 .row .n{flex:1;min-width:0;overflow-wrap:anywhere;font-size:25px;line-height:1.05}
 .row .n .small{font-size:20px;margin-top:2px}
-.row .s{color:var(--dim);white-space:nowrap}
+.row .s{color:var(--dim);white-space:nowrap;min-width:84px;text-align:right}
+.row .a{width:172px;flex:none}
+.row .a button{width:calc(100% - 6px)}
 .empty{padding:34px 20px;text-align:center;color:var(--dim)}
 .empty svg{margin:0 auto 20px}
+.got{display:flex;align-items:center;justify-content:center;gap:10px;color:#7ff0d0;white-space:nowrap;padding:6px 8px}
+.have{margin:0 0 8px!important}
 .sw{appearance:none;width:52px;height:26px;background:var(--ink);border:3px solid var(--line);position:relative;cursor:pointer;flex:none;margin:0}
 .sw::after{content:"";position:absolute;width:18px;height:14px;background:var(--dim);top:3px;left:3px;box-shadow:inset 0 -3px #0004}
 .sw:checked{background:var(--go-d);border-color:var(--go)}.sw:checked::after{left:25px;background:var(--text)}
 #jobs{border-top:4px solid var(--line);background:var(--ink);max-height:44vh;overflow:auto}
 .job{padding:12px 20px;border-top:3px dotted var(--line)}
 .job:first-child{border-top:0}
-.job .t{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.job .t b{overflow-wrap:anywhere;font-size:25px}
-.job .t .g{flex:1;min-width:140px}
-.cable{display:flex;align-items:center;gap:10px;margin:12px 0 4px}
-.wire{flex:1;height:16px;position:relative;margin-right:28px;background:repeating-linear-gradient(90deg,var(--raise) 0 10px,transparent 10px 14px)}
-.fill{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--go) 0 10px,transparent 10px 14px)}
-.wire svg{position:absolute;top:-10px}
+/* Statusfarben */
+.job{--c:var(--dim);border-left:6px solid var(--c)}
+.st-running{--c:var(--go)}.st-up-sending{--c:#4fc3ff}.st-stopped,.st-up-stopped{--c:var(--gold)}.st-error{--c:#ff6f61}.st-done{--c:#7ff0d0}.st-up-done{--c:#9fdcff}
+.state{color:var(--c);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.state::before{content:"";width:10px;height:10px;background:var(--c);box-shadow:0 0 0 2px var(--ink),0 0 0 4px var(--c)}
+.state{padding-left:4px;gap:12px}
+button.w{background:var(--gold);color:var(--ink)}
+.row .a .busy{display:block;text-align:center;color:var(--go);border:3px solid var(--go);padding:5px 0 7px;margin:0 3px}
+.row .a .queued{color:var(--dim);border-color:var(--line)}
+.got.copied{color:#c9b6ff}
+.job .t{display:grid;grid-template-columns:24px minmax(130px,1fr) 128px 176px 104px 90px 236px;gap:14px;align-items:center}
+.job .n{min-width:0;overflow-wrap:anywhere;line-height:1.05}
+.job .n b{font-size:24px}
+.job .num{text-align:right;white-space:nowrap}
+.job .act{display:flex;justify-content:flex-end;gap:4px}
+.job .act button{width:112px;padding-left:0;padding-right:0;text-align:center}
+.wire{height:12px;position:relative;margin:10px 3px 4px;background:repeating-linear-gradient(90deg,var(--raise) 0 10px,transparent 10px 14px)}
+.fill{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--c) 0 10px,transparent 10px 14px)}
 .job ol{margin:8px 0 0;padding-left:24px}
 .job li{margin:3px 0;overflow-wrap:anywhere}
-.ups{padding:10px 20px;color:var(--dim);border-top:3px dotted var(--line)}
-.ups:first-child{border-top:0}
 #upd{background:var(--panel);border-bottom:4px solid var(--gold);padding:8px 20px}
 #upd .t{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 #upd .g{flex:1;min-width:180px}
@@ -90,15 +104,16 @@ dialog p{margin:8px 0}
 .set label{display:block;margin:0 0 5px}
 .set input+label{margin-top:18px}
 .set input+button{margin-top:14px}
-@media(max-width:720px){h1{font-size:11px;margin:0}nav{order:3;flex:1 0 100%;flex-wrap:wrap}#me{flex:1}#get{display:block;overflow:auto}#side,#content{overflow:visible}#content{margin-top:22px}.row{flex-wrap:wrap}.row .n{flex-basis:150px}}
+@media(max-width:1080px){.job .t{grid-template-columns:24px minmax(0,1fr) 128px auto;row-gap:6px}.job .sp,.job .eta:empty{display:none}.job .eta{display:none}.job .act{grid-column:1/-1}.job .act:empty{display:none}}
+@media(max-width:720px){.job .t{grid-template-columns:24px minmax(0,1fr) auto}.job .num{grid-column:2/-1;text-align:left}h1{font-size:11px;margin:0}nav{order:3;flex:1 0 100%;flex-wrap:wrap}#me{flex:1}#get{display:block;overflow:auto}#side,#content{overflow:visible}#content{margin-top:22px}.row{flex-wrap:wrap}.row .n{flex-basis:150px}}
 </style>
 </head>
 <body>
 <header>
   <h1>LAN Game Share</h1>
   <nav role="tablist">
-    <button role="tab" data-tab="get" aria-selected="true">Spiele holen</button>
-    <button role="tab" data-tab="share" aria-selected="false">Meine Spiele teilen</button>
+    <button role="tab" data-tab="get" aria-selected="true">Spiele</button>
+    <button role="tab" data-tab="share" aria-selected="false">Freigaben</button>
     <button role="tab" data-tab="set" aria-selected="false">Einstellungen</button>
   </nav>
   <div id="me"></div>
@@ -111,14 +126,14 @@ dialog p{margin:8px 0}
     <div id="side" class="win">
       <h2>PCs im Netzwerk</h2>
       <div id="peers"></div>
-      <button class="q small" id="addpeer">PC per IP hinzufügen</button>
+      <button class="q small" id="addpeer">PC hinzufügen</button>
     </div>
     <div id="content" class="win"></div>
   </div>
   <div id="share" class="tab" hidden>
     <div class="bar">
-      <input type="text" id="myfilter" placeholder="Meine Spiele durchsuchen" aria-label="Meine Spiele durchsuchen">
-      <button id="allon">Alle teilen</button><button id="alloff">Keine teilen</button>
+      <input type="text" id="myfilter" placeholder="Suchen" aria-label="Suchen">
+      <button id="allon">Alle freigeben</button><button id="alloff">Keine freigeben</button>
       <button id="addfolder">Ordner hinzufügen</button><button id="rescan">Neu suchen</button>
     </div>
     <div id="mygames" class="win" style="padding:12px 16px"></div>
@@ -128,28 +143,30 @@ dialog p{margin:8px 0}
       <h2>Dieser PC</h2>
       <label for="sname">Name</label>
       <input type="text" id="sname" maxlength="60">
-      <label for="spin">PIN (leer lassen, wenn jeder im Netzwerk zugreifen darf)</label>
+      <label for="spin">PIN (optional)</label>
       <input type="text" id="spin" inputmode="numeric" maxlength="12" placeholder="4 bis 12 Ziffern">
       <button class="p" id="save">Speichern</button> <span id="saved" class="dim small"></span>
     </section>
     <section class="win">
-      <h2>Andere finden diesen PC nicht?</h2>
-      <p class="dim">Meist blockiert die Windows-Firewall. Die Freigabe gilt nur für dieses Programm und nur für dein lokales Netz. Windows fragt nach Administratorrechten.</p>
-      <button id="fw">Firewall freigeben</button>
+      <h2>Firewall</h2>
+      <p class="dim">Zugriff im lokalen Netzwerk erlauben (Administratorrechte erforderlich)</p>
+      <button id="fw">Freigeben</button>
     </section>
     <section class="win">
       <h2>Updates</h2>
       <p id="updstate" class="dim"></p>
-      <button id="updcheck">Jetzt nach Updates suchen</button>
-      <label class="check"><input type="checkbox" class="sw" id="updauto"> An neue Versionen erinnern</label>
-      <p class="dim small">Dafür fragt das Programm bei GitHub nach. Installiert wird nur, wenn du es willst.</p>
+      <button id="updcheck">Nach Updates suchen</button>
+      <label class="check"><input type="checkbox" class="sw" id="updauto"> Automatisch nach Updates suchen</label>
     </section>
     <section class="win">
-      <h2>Programm weitergeben</h2>
-      <label for="link">Download-Link für deine Freunde</label>
-      <input type="text" id="link" readonly>
-      <button class="p" id="copy">Link kopieren</button>
-      <button id="page">Download-Seite öffnen</button>
+      <h2>Benachrichtigungen</h2>
+      <label class="check"><input type="checkbox" class="sw" id="pushon"> Bei Uploads und Downloads benachrichtigen</label>
+    </section>
+    <section class="win">
+      <h2>Download-Link</h2>
+      <input type="text" id="link" readonly aria-label="Download-Link">
+      <button class="p" id="copy">Kopieren</button>
+      <button id="page">Im Browser öffnen</button>
       <span id="copied" class="dim small" role="status"></span>
     </section>
   </div>
@@ -165,6 +182,7 @@ const PAL={o:"#0b1030",w:"#f4efd9",g:"#8c98c9",d:"#56639c",s:"#17646e",l:"#7ff0d
 const LC={steam:"#5fb4f2",epic:"#e6e1cf",gog:"#c08cf0",ea:"#ff7a5c",ubisoft:"#4fdcd2",battlenet:"#4f86ff",riot:"#ff4f64",rockstar:"#ffb52e",amazon:"#ff9147",itch:"#ff6fa3",folder:"#cdb380"};
 const CART=["oooooooooooo","ohggggggggdo","ohgdgdgdgddo","ohggggggggdo","ohoooooooodo","ohoccccccodo","ohochhcccodo","ohoccccccodo","ohoccccccodo","ohoooooooodo","oddddddddddo","..oyoyoyoo.."];
 const PC=["oooooooooooooooo","owwwwwwwwwwwwwwo","owoooooooooooowo","owossssssssssowo","owosllsssssssowo","owossllssssssowo","owosllsssssssowo","owossssllllssowo","owossssssssssowo","owoooooooooooowo","owwwwwwwwwwwywwo","oooooooooooooooo","....oggggggo....","..oggggggggggo..","..oooooooooooo.."];
+const TICK=["........cc",".......ccc","......ccc.","cc...ccc..","ccc.ccc...",".ccccc....","..ccc.....","...c......"];
 function px(rows,scale,c){
   const N="http://www.w3.org/2000/svg",s=document.createElementNS(N,"svg"),w=rows[0].length,H=rows.length;
   s.setAttribute("viewBox","0 0 "+w+" "+H);s.setAttribute("width",w*scale);s.setAttribute("height",H*scale);s.setAttribute("aria-hidden","true");
@@ -182,20 +200,20 @@ function h(tag,attr,...kids){
     else if(k in e&&typeof v!=="string")e[k]=v;
     else if(v!=null&&v!==false)e.setAttribute(k,v);
   }
-  for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);
+  for(const k of kids.flat(9))if(k!=null&&k!==false)e.append(k);
   return e;
 }
 async function api(path,body){
   let r;
   try{r=await fetch("/api/"+path,{method:"POST",headers:{"X-LGS":"1","Content-Type":"application/json"},body:JSON.stringify(body||{})})}
-  catch{throw new Error("Das Programm läuft nicht mehr. Bitte neu starten.")}
-  const j=await r.json().catch(()=>({error:"Bitte das Programm neu öffnen."}));
+  catch{throw new Error("Programm nicht erreichbar")}
+  const j=await r.json().catch(()=>({error:"Sitzung abgelaufen, Programm neu öffnen"}));
   if(!r.ok)throw new Error(j.error||"Fehler");
   return j;
 }
 const nf=new Intl.NumberFormat("de-DE",{maximumFractionDigits:1});
 function size(n){if(n>=1e9)return nf.format(n/1e9)+" GB";if(n>=1e6)return nf.format(n/1e6)+" MB";return nf.format(n/1e3)+" KB"}
-function dur(s){if(!isFinite(s))return"";if(s<60)return"unter 1 Min.";const m=Math.round(s/60);return m<60?m+" Min.":Math.floor(m/60)+" Std. "+m%60+" Min."}
+function dur(s){if(!isFinite(s))return"";if(s<60)return"< 1 Min.";const m=Math.round(s/60);return m<60?m+" Min.":Math.floor(m/60)+" Std. "+m%60+" Min."}
 // draw zeichnet einen Bereich nur neu, wenn sich seine Daten geändert haben.
 // Während eines Klicks wird nicht gezeichnet, sonst verschwindet der Knopf unter der Maus. Der Fokus bleibt erhalten.
 let pressed=false;
@@ -217,7 +235,7 @@ function dialog(title,body,okText,onOk){
     h("div",{class:"foot"},h("button",{type:"button",onclick:()=>d.close()},okText?"Abbrechen":"Schließen"),ok));
   d.replaceChildren(f);d.showModal();
 }
-const fail=e=>dialog("Das hat nicht geklappt",h("p",{},e.message));
+const fail=e=>dialog("Fehler",h("p",{},e.message));
 const act=(p,b)=>api(p,b).then(tick).catch(fail);
 
 function render(){
@@ -225,74 +243,104 @@ function render(){
   draw("me",[S.name,S.ips,S.pin],()=>[h("b",{},S.name)," "+(S.ips.join(", ")||"kein Netzwerk"),h("br"),S.pin?"PIN "+S.pin:"ohne PIN"]);
   draw("peers",[S.peers,sel],()=>S.peers.length?S.peers.map(p=>h("button",{class:"peer"+(p.online?"":" off"),"aria-current":String(p.id===sel),onclick:()=>pick(p.id)},
       px(PC,2),h("div",{},p.name,h("div",{class:"dim small"},p.addr.split(":")[0]+(p.pin?", PIN":"")+(p.online?"":", offline")))))
-    :h("p",{class:"dim small"},"Suche läuft. Das Programm muss auf den anderen PCs auch geöffnet sein."));
+    :h("p",{class:"dim small"},"Keine PCs gefunden"));
   renderContent();renderMine();renderJobs();renderUpdate();
 }
-let later="";
+let later="",hideOwn=false;
 function renderUpdate(){
   const u=S.update,load=u.state==="loading",re=u.state==="restart";
   $("#upd").hidden=!(load||re||u.error||u.available&&later!==u.latest);
   draw("upd",[u,S.version],()=>{
-    if(re)return h("div",{},"Update installiert. Das Programm startet neu, gleich öffnet sich ein neues Fenster. Dieses hier kannst du schließen.");
+    if(re)return h("div",{},"Update installiert, Programm startet neu");
     const pct=u.total>0?Math.floor(u.done/u.total*100):0;
-    return[h("div",{class:"t"},h("div",{class:"g"},load?"Version "+u.latest+" wird geladen, "+pct+" %":"Version "+u.latest+" ist da. Du hast "+S.version+"."),
-      !load&&h("button",{class:"p",onclick:()=>act(u.install?"update/install":"page")},u.install?"Jetzt aktualisieren":"Zum Download"),
+    return[h("div",{class:"t"},h("div",{class:"g"},load?"Update wird geladen, "+pct+" %":"Version "+u.latest+" verfügbar"),
+      !load&&h("button",{class:"p",onclick:()=>act(u.install?"update/install":"page")},u.install?"Aktualisieren":"Herunterladen"),
       !load&&h("button",{class:"q",onclick:()=>{later=u.latest;u.error="";renderUpdate()}},"Später")),
       load&&h("div",{class:"wire"},h("div",{class:"fill",style:"width:"+pct+"%"})),
-      u.error&&h("div",{class:"err"},u.error," ",h("button",{class:"q",onclick:()=>act("page")},"Download-Seite öffnen"))];
+      u.error&&h("div",{class:"err"},u.error," ",h("button",{class:"q",onclick:()=>act("page")},"Im Browser öffnen"))];
   });
-  draw("updstate",[u.available,u.latest,S.version,u.state],()=>"Du hast Version "+S.version+". "+(u.state==="checking"?"Suche läuft.":u.available?"Version "+u.latest+" ist verfügbar.":u.latest?"Das ist die neueste.":"Noch nicht nach Updates gesucht."));
+  draw("updstate",[u.available,u.latest,S.version,u.state],()=>"Version "+S.version+(u.state==="checking"?", Suche läuft":u.available?", Update auf "+u.latest+" verfügbar":u.latest?" (aktuell)":""));
   if(document.activeElement!==$("#updauto"))$("#updauto").checked=u.auto;
+  if(document.activeElement!==$("#pushon"))$("#pushon").checked=S.push;
   $("#link").value=u.link;
 }
 function renderContent(){
   const p=S.peers.find(x=>x.id===sel),r=remote[sel];
-  const mine=new Set(S.games.map(g=>g.id)),busy=new Set(S.jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.game.id));
-  draw("content",[sel,p&&p.name,r,[...mine],[...busy]],()=>{
-    if(!p)return h("div",{class:"empty"},px(PC,6),"Wähle links einen PC aus, um seine Spiele zu sehen.");
+  const busy=new Map(S.jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>[j.game.id,j.state]));
+  draw("content",[sel,p&&p.name,r,[...busy],hideOwn],()=>{
+    if(!p)return h("div",{class:"empty"},px(PC,6),"Kein PC ausgewählt");
     const head=h("div",{class:"bar"},h("h2",{style:"flex:1;margin:0"},"Spiele von "+p.name),h("button",{onclick:()=>load(p.id)},"Aktualisieren"));
-    if(!r||r.loading)return[head,h("div",{class:"empty"},"Spiele werden geladen")];
-    if(r.need_pin)return[head,h("div",{class:"empty"},h("p",{},"Dieser PC ist mit einer PIN geschützt."),h("button",{class:"p",onclick:()=>askPin(p)},"PIN eingeben"))];
+    if(!r||r.loading)return[head,h("div",{class:"empty"},"Wird geladen")];
+    if(r.need_pin)return[head,h("div",{class:"empty"},h("p",{},"PIN erforderlich"),h("button",{class:"p",onclick:()=>askPin(p)},"PIN eingeben"))];
     if(r.error)return[head,h("div",{class:"empty err"},r.error)];
-    if(!r.games.length)return[head,h("div",{class:"empty"},p.name+" teilt noch keine Spiele.")];
-    return[head,h("div",{},r.games.map(g=>h("div",{class:"row"},cart(g.launcher),
-      h("div",{class:"n"},g.name,h("div",{class:"dim small"},(LN[g.launcher]||"Andere")+(g.partial?", dort steht noch ein Update aus":""))),h("span",{class:"s"},size(g.size)),
-      mine.has(g.id)?h("span",{class:"dim"},"Schon installiert"):h("button",{class:"p",disabled:busy.has(g.id),onclick:()=>fetchGame(p,g)},busy.has(g.id)?"Wird geladen":"Holen"))))];
+    if(!r.games.length)return[head,h("div",{class:"empty"},"Keine freigegebenen Spiele")];
+    const own=r.games.filter(g=>g.have==="installed"||g.have==="copied").length,list=r.games.filter(g=>!hideOwn||g.have!=="installed"&&g.have!=="copied");
+    return[head,own>0&&h("label",{class:"check have"},h("input",{type:"checkbox",class:"sw",checked:hideOwn,onchange:e=>{hideOwn=e.target.checked;renderContent()}}),
+        "Vorhandene ausblenden ("+own+")"),
+      !list.length&&h("div",{class:"empty"},"Alle Spiele vorhanden"),h("div",{},list.map(g=>h("div",{class:"row"},cart(g.launcher),
+      h("div",{class:"n"},g.name,h("div",{class:"dim small"},(LN[g.launcher]||"Andere")+(g.partial?", Update ausstehend":"")+(g.other?", vorhanden bei "+(LN[g.other]||g.other):"")),
+        g.where&&g.have!=="installed"&&h("div",{class:"dim small"},g.where)),h("span",{class:"s"},size(g.size)),
+      h("div",{class:"a"},busy.has(g.id)?h("span",{class:"busy "+busy.get(g.id)},busy.get(g.id)==="queued"?"Wartet":"Wird geladen"):
+      g.have==="installed"||g.have==="copied"?h("span",{class:"got "+g.have},px(TICK,2,g.have==="copied"?"#c9b6ff":"#7ff0d0"),g.have==="installed"?"Installiert":"Kopiert"):
+      g.have==="partial"?h("button",{class:"w",title:"Schon Kopiertes bleibt erhalten",onclick:()=>resume(p,g)},"Fortsetzen"):
+      h("button",{class:"p",onclick:()=>fetchGame(p,g)},"Holen")))))];
   });
 }
 function renderMine(){
   const q=$("#myfilter").value.trim().toLowerCase(),gs=S.games.filter(g=>g.name.toLowerCase().includes(q));
   draw("mygames",[gs,S.scanning,q],()=>{
-    if(!S.games.length)return h("div",{class:"empty"},S.scanning?"Spiele werden gesucht":"Keine Spiele gefunden. Über \"Ordner hinzufügen\" kannst du Spielordner selbst angeben.");
-    if(!gs.length)return h("div",{class:"empty"},"Kein Spiel passt zur Suche.");
-    return[h("p",{class:"dim small",style:"margin:4px 0 8px"},S.games.filter(g=>g.shared).length+" von "+S.games.length+" Spielen geteilt"+(S.scanning?", Suche läuft":"")),
+    if(!S.games.length)return h("div",{class:"empty"},S.scanning?"Spiele werden gesucht":"Keine Spiele gefunden");
+    if(!gs.length)return h("div",{class:"empty"},"Keine Treffer");
+    return[h("p",{class:"dim small",style:"margin:4px 0 8px"},S.games.filter(g=>g.shared).length+" von "+S.games.length+" freigegeben"+(S.scanning?", Suche läuft":"")),
       h("div",{},gs.map(g=>h("div",{class:"row"},cart(g.launcher),
       h("div",{class:"n"},g.name,h("div",{class:"dim small"},LN[g.launcher]+", "+g.dir)),
-      g.launcher==="folder"&&h("button",{class:"q small",onclick:()=>act("folder/remove",{id:g.id})},"Aus Liste nehmen"),
-      h("span",{class:"s"},size(g.size)),h("input",{type:"checkbox",class:"sw",checked:g.shared,"aria-label":g.name+" teilen",onchange:e=>act("share",{id:g.id,on:e.target.checked})}))))];
+      g.launcher==="folder"&&h("button",{class:"q small",onclick:()=>act("folder/remove",{id:g.id})},"Entfernen"),
+      h("span",{class:"s"},size(g.size)),h("input",{type:"checkbox",class:"sw",checked:g.shared,"aria-label":g.name+" freigeben",onchange:e=>act("share",{id:g.id,on:e.target.checked})}))))];
   });
 }
-const at=(e,pct)=>{e.style.left=pct+"%";return e};
+// Feste Spalten: Spiel, Status, Menge, Tempo, Restzeit, Knöpfe. Farben je Status siehe .st-…
+function transfer(cls,name,sub,label,x,info,buttons,launcher,extra){
+  const pct=percent(x.done,x.total),live=x.speed>0,over=cls==="done"||cls==="up-done";
+  return h("div",{class:"job st-"+cls},h("div",{class:"t"},cart(launcher,2),
+      h("div",{class:"n"},h("b",{},name),h("div",{class:"dim small"},sub)),
+      h("div",{class:"state"},label),
+      h("div",{class:"num"},over?size(x.total):size(x.done)+" / "+size(x.total)),
+      h("div",{class:"num sp"},live?size(x.speed)+"/s":""),
+      h("div",{class:"num eta"},live?dur((x.total-x.done)/x.speed):over?"":pct+" %"),
+      h("div",{class:"act"},buttons)),
+    !over&&h("div",{class:"wire",role:"progressbar","aria-label":label+" "+name,"aria-valuenow":String(pct),"aria-valuemin":"0","aria-valuemax":"100"},h("div",{class:"fill",style:"width:"+pct+"%"})),
+    info&&h("div",{class:"dim small"},info),extra);
+}
+const percent=(d,t)=>t?Math.min(100,Math.floor(d/t*100)):0;
 function renderJobs(){
   $("#jobs").hidden=!S.jobs.length&&!S.uploads.length;
   draw("jobs",[S.jobs,S.uploads],()=>[...S.jobs.map(j=>{
-    const b=(t,a,c)=>h("button",{class:"small "+(c||""),onclick:()=>act("job",{id:j.id,action:a})},t);
-    const pct=j.total?Math.floor(j.done/j.total*100):0;
-    const info={queued:"Wartet",stopped:"Angehalten bei "+pct+" %",done:"Fertig, "+size(j.total)+" kopiert",error:"Fehler",
-      running:j.speed?size(j.done)+" von "+size(j.total)+", "+size(j.speed)+"/s, noch "+dur((j.total-j.done)/j.speed):j.step}[j.state];
-    return h("div",{class:"job"},h("div",{class:"t"},h("div",{class:"g"},h("b",{},j.game.name),h("span",{class:"dim"}," von "+j.peer_name)),
-        h("span",{class:"dim small"},info),
+    const b=(t,a,c)=>h("button",{class:"small "+(c||""),onclick:()=>act("job",{id:j.id,action:a})},t),halt=j.state==="stopped"||j.state==="error";
+    return transfer(j.state,j.game.name,"von "+j.peer_name,{queued:"Wartet",running:"Download",stopped:"Angehalten",error:"Fehler",done:"Fertig"}[j.state],
+      {done:j.done,total:j.total,speed:j.state==="running"?j.speed:0},j.state==="running"&&!j.speed&&j.step,[
         (j.state==="running"||j.state==="queued")&&b("Anhalten","stop"),
-        (j.state==="stopped"||j.state==="error")&&b("Fortsetzen","resume","p"),
-        (j.state==="stopped"||j.state==="error")&&h("button",{class:"small",onclick:()=>dialog("Übertragung verwerfen?",h("p",{},"Die bisher kopierten Dateien von "+j.game.name+" werden gelöscht."),"Verwerfen",()=>api("job",{id:j.id,action:"discard"}).then(tick))},"Verwerfen"),
-        j.state==="done"&&b("Ausblenden","remove")),
-      j.state!=="done"&&h("div",{class:"cable",role:"progressbar","aria-label":"Fortschritt","aria-valuenow":String(pct),"aria-valuemin":"0","aria-valuemax":"100"},
-        px(PC,3),h("div",{class:"wire"},h("div",{class:"fill",style:"width:"+pct+"%"}),at(cart(j.game.launcher),pct)),px(PC,3)),
-      j.error&&h("div",{class:"err small"},j.error),
-      j.state==="done"&&j.hints.length>0&&h("ol",{class:"small"},j.hints.map(x=>h("li",{},x))));
-  }),...S.uploads.map(u=>h("div",{class:"ups"},u.who+" kopiert gerade "+u.game+" von dir ("+size(u.bytes)+" gesendet)"))]);
+        halt&&h("button",{class:"small",onclick:()=>dialog("Übertragung verwerfen?",h("p",{},"Kopierte Dateien werden gelöscht: "+j.game.name),"Verwerfen",()=>api("job",{id:j.id,action:"discard"}).then(tick))},"Verwerfen"),
+        halt&&b("Fortsetzen","resume","w"),
+        j.state==="done"&&b("Ausblenden","remove")],j.game.launcher,
+      [j.error&&h("div",{class:"err small"},j.error),j.state==="done"&&j.hints.length>0&&h("ol",{class:"small"},j.hints.map(x=>h("li",{},x)))]);
+  }),...S.uploads.map(u=>transfer("up-"+u.state,u.game,"an "+u.who,{sending:"Upload",done:"Gesendet",stopped:"Angehalten"}[u.state],
+      {done:u.done,total:u.total,speed:u.state==="sending"?u.speed:0},null,null,u.launcher))]);
 }
 function pick(id){sel=id;load(id)}
+// Angefangene Kopien gehen in denselben Ordner weiter.
+function resume(p,g){
+  const j=S.jobs.find(j=>j.game.id===g.id&&(j.state==="stopped"||j.state==="error"));
+  if(j)return act("job",{id:j.id,action:"resume"});
+  act("download",{peer:p.id,game:g.id,target:g.into});
+}
+// Neue Spiele und fertige Kopien erscheinen von selbst.
+let seenJobs="",fresh=0;
+async function refresh(){
+  const p=S.peers.find(x=>x.id===sel),k=S.jobs.map(j=>j.id+j.state).join()+S.games.length+S.scanning;
+  if(!p||!p.online||!remote[sel]||!remote[sel].games||(k===seenJobs&&Date.now()-fresh<10000))return;
+  seenJobs=k;fresh=Date.now();const id=sel;
+  try{const r=await api("peer/games",{id});if(r.games){remote[id]=r;renderContent()}}catch{}
+}
 async function load(id){
   remote[id]={loading:true};if(S)render();
   try{remote[id]=await api("peer/games",{id})}catch(e){remote[id]={error:e.message}}
@@ -302,7 +350,7 @@ async function load(id){
 function askPin(p){
   if(!p||$("#dlg").open)return;
   const i=h("input",{type:"text",inputmode:"numeric",maxlength:"12",id:"pin",autocomplete:"off"});
-  dialog("PIN für "+p.name,[h("label",{for:"pin"},"Die PIN steht auf dem anderen PC oben rechts im Programm."),i],"Verbinden",async()=>{await api("peer/pin",{id:p.id,pin:i.value.trim()});load(p.id)});
+  dialog(p.name,[h("label",{for:"pin"},"PIN"),i],"Verbinden",async()=>{await api("peer/pin",{id:p.id,pin:i.value.trim()});load(p.id)});
 }
 async function fetchGame(p,g){
   let t;try{t=(await api("targets",{launcher:g.launcher})).targets}catch(e){return fail(e)}
@@ -311,9 +359,9 @@ async function fetchGame(p,g){
   const box=h("div",{},h("label",{for:"own"},"Ordner"),own,browse);
   const s=h("select",{id:"tg",onchange:()=>{box.hidden=s.value!==""}},t.map(x=>h("option",{value:x.path},x.label+" ("+size(x.free)+" frei)")),h("option",{value:""},"Anderer Ordner"));
   box.hidden=t.length>0;
-  dialog(g.name+" holen",[h("p",{class:"dim"},size(g.size)+" von "+p.name+". Zum Spielen brauchst du das Spiel in deinem eigenen Account."),
-    h("label",{for:"tg"},"Wohin?"),s,box],"Holen",async()=>{
-      const target=s.value||own.value.trim();if(!target)throw new Error("Bitte einen Ordner wählen");
+  dialog(g.name+" holen",[h("p",{class:"dim"},size(g.size)+" von "+p.name+", eigene Lizenz erforderlich"),
+    h("label",{for:"tg"},"Zielordner"),s,box],"Holen",async()=>{
+      const target=s.value||own.value.trim();if(!target)throw new Error("Kein Ordner gewählt");
       await api("download",{peer:p.id,game:g.id,target});tick()});
 }
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
@@ -326,23 +374,25 @@ $("#alloff").onclick=()=>act("share",{all:true,on:false});
 $("#rescan").onclick=()=>act("scan");
 $("#addfolder").onclick=()=>{
   const i=h("input",{type:"text",id:"fp",placeholder:"z. B. D:\\Spiele\\Minecraft"});
-  dialog("Spielordner hinzufügen",[h("p",{class:"dim"},"Für Spiele ohne Launcher. Wähle den Ordner des einzelnen Spiels."),h("label",{for:"fp"},"Ordner"),i,
+  dialog("Spielordner hinzufügen",[h("label",{for:"fp"},"Ordner"),i,
     h("button",{type:"button",style:"margin-top:8px",onclick:()=>api("pick").then(r=>{if(r.path)i.value=r.path}).catch(e=>i.placeholder=e.message)},"Durchsuchen")],
     "Hinzufügen",async()=>{await api("folder/add",{path:i.value});tick()});
 };
 $("#addpeer").onclick=()=>{
   const i=h("input",{type:"text",id:"ip",placeholder:"192.168.1.20"});
-  dialog("PC per IP hinzufügen",[h("label",{for:"ip"},"Die IP-Adresse steht auf dem anderen PC oben rechts im Programm."),i],"Hinzufügen",async()=>{await api("peer/add",{addr:i.value});tick()});
+  dialog("PC hinzufügen",[h("label",{for:"ip"},"IP-Adresse"),i],"Hinzufügen",async()=>{await api("peer/add",{addr:i.value});tick()});
 };
 $("#save").onclick=()=>api("settings",{name:$("#sname").value,pin:$("#spin").value.trim()}).then(()=>{$("#saved").textContent="Gespeichert";tick()}).catch(fail);
 $("#updcheck").onclick=async e=>{const b=e.target;b.disabled=true;later="";try{await api("update/check")}catch(x){fail(x)}b.disabled=false;tick()};
 $("#updauto").onchange=e=>act("update/auto",{on:e.target.checked});
+$("#pushon").onchange=e=>act("push",{on:e.target.checked});
+addEventListener("pagehide",()=>fetch("/api/closed",{method:"POST",keepalive:true,headers:{"X-LGS":"1","Content-Type":"application/json"},body:"{}"}).catch(()=>{}));
 $("#page").onclick=()=>act("page");
 $("#copy").onclick=async()=>{const l=$("#link");l.select();try{await navigator.clipboard.writeText(l.value);$("#copied").textContent="Kopiert"}catch{$("#copied").textContent="Mit Strg+C kopieren"}};
 $("#fw").onclick=()=>act("firewall");
-$("#quit").onclick=()=>dialog("Programm beenden?",h("p",{},"Andere können dann keine Spiele mehr von dir holen. Laufende Übertragungen lassen sich später fortsetzen."),"Beenden",async()=>{
-  await api("quit");clearInterval(timer);document.body.replaceChildren(h("div",{class:"empty"},"Das Programm ist beendet. Du kannst dieses Fenster schließen."))});
-async function tick(){try{S=await api("state");render()}catch(e){$("#warn").hidden=false;$("#warn").textContent=e.message}}
+$("#quit").onclick=()=>dialog("Programm beenden?",h("p",{},"Laufende Übertragungen werden angehalten."),"Beenden",async()=>{
+  await api("quit");clearInterval(timer);document.body.replaceChildren(h("div",{class:"empty"},"Programm beendet"))});
+async function tick(){try{S=await api("state");render();refresh()}catch(e){$("#warn").hidden=false;$("#warn").textContent=e.message}}
 const timer=setInterval(tick,1000);tick();
 </script>
 </body>

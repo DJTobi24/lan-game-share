@@ -16,8 +16,8 @@ func detectEnv(e *Env) {
 func (e *Env) scanPlatform() []*Game { return nil }
 func drives() []string               { return nil }
 func openUI(url string)              { exec.Command("xdg-open", url).Start() }
-func pickFolder() (string, error)    { return "", errors.New("Bitte den Pfad eintippen") }
-func setupFirewall() error           { return errors.New("nur unter Windows verfügbar") }
+func pickFolder() (string, error)    { return "", errors.New("Ordnerauswahl nicht verfügbar") }
+func setupFirewall() error           { return errors.New("Nur unter Windows verfügbar") }
 func keepAwake()                     {}
 func alertBox(string)                {}
 
@@ -38,3 +38,11 @@ func homeJoin(p string) string {
 }
 
 func openBrowser(url string) { openUI(url) }
+
+// Symbol und Benachrichtigungen gibt es nur unter Windows.
+type tray struct{ ok bool }
+
+func startTray(open, quit func()) *tray  { return &tray{} }
+func (t *tray) setTip(string)            {}
+func (t *tray) notify(title, txt string) {}
+func (t *tray) close()                   {}

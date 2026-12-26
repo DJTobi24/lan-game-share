@@ -169,6 +169,9 @@ func freeSpace(p string) (int64, error) {
 
 // openUI öffnet die Oberfläche als eigenes Edge-Fenster, sonst im Standardbrowser.
 func openUI(url string) {
+	if focusUI() {
+		return
+	}
 	for _, v := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
 		edge := filepath.Join(os.Getenv(v), "Microsoft", "Edge", "Application", "msedge.exe")
 		if _, err := os.Stat(edge); err == nil && exec.Command(edge, "--app="+url, "--window-size=1180,820").Start() == nil {
@@ -201,7 +204,7 @@ func pickFolder() (string, error) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	b, err := c.Output()
 	if err != nil {
-		return "", errors.New("Ordnerauswahl ließ sich nicht öffnen, bitte den Pfad eintippen")
+		return "", errors.New("Ordnerauswahl nicht verfügbar")
 	}
 	return strings.TrimSpace(string(b)), nil
 }
@@ -214,7 +217,7 @@ func setupFirewall() error {
 		return err
 	}
 	if strings.ContainsAny(exe, `%"&^`) {
-		return errors.New("bitte das Programm in einen Ordner ohne Sonderzeichen (% & ^) legen")
+		return errors.New("Programmpfad enthält ungültige Zeichen (% & ^)")
 	}
 	args := `/c netsh advfirewall firewall delete rule name=all program="` + exe + `" & ` +
 		`netsh advfirewall firewall add rule name="LAN Game Share" dir=in action=allow program="` + exe + `" remoteip=localsubnet profile=any enable=yes`

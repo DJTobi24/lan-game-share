@@ -497,3 +497,101 @@ func TestDiscover(t *testing.T) {
 	}
 	t.Fatal("keine Antwort")
 }
+
+func TestPresent(t *testing.T) {
+	p := setup(t, nil)
+	p.share()
+	have := func() PeerGame {
+		var gs []RemoteGame
+		must(t, p.dst.peerJSON(context.Background(), p.src.cfg.ID, "GET", "/v1/games", nil, 1<<20, &gs))
+		return p.dst.present(gs)[0]
+	}
+	if g := have(); g.Have != "" {
+		t.Fatalf("%+v", g)
+	}
+	// anderer Ordner als die Steam-Bibliothek: nur kopiert, nicht installiert
+	other := t.TempDir()
+	must(t, p.dst.enqueue(p.src.cfg.ID, remote(p.src.games[0]), other))
+	if j := p.dst.jobs[0]; p.wait(t, j) != stDone {
+		t.Fatal(j.Error)
+	}
+	dir := filepath.Join(other, "Test Game")
+	if g := have(); g.Have != "copied" || g.Where != dir {
+		t.Fatalf("%+v", g)
+	}
+	id := p.src.games[0].ID
+	write(t, filepath.Join(dir, markerName), []byte(`{"game":"`+id+`"}`))
+	if g := have(); g.Have != "partial" || g.Where != dir {
+		t.Fatalf("%+v", g)
+	}
+	must(t, os.RemoveAll(dir))
+	if g := have(); g.Have != "" {
+		t.Fatalf("gelöschter Ordner: %+v", g)
+	}
+	if s := p.wait(t, p.start(t)); s != stDone {
+		t.Fatal(s)
+	}
+	p.dst.scan()
+	if g := have(); g.Have != "installed" {
+		t.Fatalf("%+v", g)
+	}
+	// gleicher Name bei einem anderen Launcher
+	p.dst.mu.Lock()
+	p.dst.games = []*Game{newGame(LEpic, "x", "TEST game™", other)}
+	p.dst.mu.Unlock()
+	if g := have(); g.Other != LEpic {
+		t.Fatalf("%+v", g)
+	}
+	// ein böser Ordnername darf nicht aus dem Ziel herausführen
+	if g := p.dst.present([]RemoteGame{{ID: "y", Launcher: LSteam, Name: "y", Dir: "../.."}})[0]; g.Have != "" {
+		t.Fatalf("%+v", g)
+	}
+}
+
+// Der Absender sieht Fortschritt und Ende und wird je einmal benachrichtigt.
+func TestSenderView(t *testing.T) {
+	p := setup(t, nil)
+	p.share()
+	msgs := make(chan string, 10)
+	p.src.notify = func(a, b string) { msgs <- a + ": " + b }
+	p.dst.cfg.Name = "Lukas\x07"
+	j := p.start(t)
+	if s := p.wait(t, j); s != stDone {
+		t.Fatal(s, j.Error)
+	}
+	ups := p.src.srv.uploads()
+	for i := 0; i < 50 && (len(ups) == 0 || ups[0].State != upDone); i++ {
+		time.Sleep(20 * time.Millisecond)
+		ups = p.src.srv.uploads()
+	}
+	if len(ups) != 1 || ups[0].State != upDone || ups[0].Who != "Lukas" || ups[0].Done != j.Total || ups[0].Total != j.Total {
+		t.Fatalf("%+v, erwartet %d", ups, j.Total)
+	}
+	got := map[string]bool{<-msgs: true, <-msgs: true}
+	if !got[`Upload gestartet: Test "Game" an Lukas`] || !got[`Upload abgeschlossen: Test "Game" an Lukas`] {
+		t.Fatal(got)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(msgs) != 0 {
+		t.Fatal("doppelte Benachrichtigung: " + <-msgs)
+	}
+	if p.src.busy() {
+		t.Fatal("fertige Übertragung gilt noch als aktiv")
+	}
+}
+
+func TestClosedNotice(t *testing.T) {
+	a, err := newApp(Env{}, t.TempDir(), 1)
+	must(t, err)
+	n := 0
+	a.notify = func(string, string) { n++ }
+	closeDelay = 300 * time.Millisecond
+	go func() { time.Sleep(100 * time.Millisecond); a.mu.Lock(); a.lastPoll = time.Now(); a.mu.Unlock() }()
+	if a.uiClosed(); n != 0 {
+		t.Fatal("Hinweis trotz neu geladener Seite")
+	}
+	a.uiClosed()
+	if a.uiClosed(); n != 1 {
+		t.Fatal(n)
+	}
+}
