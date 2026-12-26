@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"hash"
 	"io"
 	"net"
@@ -279,7 +280,11 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 	defer root.Close()
 	f, err := root.Open(filepath.FromSlash(fe.P))
 	if err != nil {
-		httpErr(w, 500, "Datei ist nicht lesbar: "+fe.P)
+		if errors.Is(err, os.ErrNotExist) {
+			httpErr(w, 409, "Datei gibt es nicht mehr: "+fe.P)
+		} else {
+			httpErr(w, 423, "Datei wird gerade benutzt: "+fe.P)
+		}
 		return
 	}
 	defer f.Close()
@@ -288,6 +293,10 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := min(blockSize, fe.S-off)
+	if _, err := f.ReadAt(make([]byte, 1), off); err != nil { // z. B. vom laufenden Spiel gesperrt
+		httpErr(w, 423, "Datei wird gerade benutzt: "+fe.P)
+		return
+	}
 
 	who := r.Header.Get("X-Name")
 	if who == "" || len(who) > 60 {

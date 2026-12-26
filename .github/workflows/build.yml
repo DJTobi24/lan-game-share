@@ -19,13 +19,27 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: GOOS=windows go vet ./...
-      - run: go test ./...
+      - run: go test -race ./...
       - run: ./build.sh
+
+  # Dieselben Tests und die fertige exe auf echtem Windows
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: ./build.sh
+      - run: LGS_EXE="$PWD/dist/LAN-Game-Share.exe" go test -v ./...
 
   # Bei einem Versions-Tag baut GitHub die exe aus genau diesem Quellcode und veröffentlicht sie.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

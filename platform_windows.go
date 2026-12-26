@@ -95,11 +95,16 @@ func (e *Env) scanPlatform() []*Game {
 	regEach(uninstall, func(id string, get func(string) string) {
 		dir, pub := get("InstallLocation"), get("Publisher")
 		rock := rockstarID.FindStringSubmatch(get("UninstallString"))
+		bnet := bnetID.FindStringSubmatch(get("UninstallString"))
 		switch {
 		case dir == "":
 		case rock != nil:
 			if k := strings.ToLower(rock[1]); k != "launcher" && k != "socialclub" {
 				add(LRockstar, k, get("DisplayName"), dir)
+			}
+		case bnet != nil: // auch Spiele anderer Hersteller, z. B. Call of Duty
+			if bnet[1] != "battle.net" {
+				add(LBnet, bnet[1], get("DisplayName"), dir)
 			}
 		case strings.HasPrefix(pub, "Blizzard Entertainment"):
 			if n := get("DisplayName"); n != "Battle.net" {
@@ -119,6 +124,9 @@ func (e *Env) scanPlatform() []*Game {
 		}
 		if m := riotPath.FindStringSubmatch(string(b)); m != nil {
 			key := strings.TrimSuffix(filepath.Base(f), ".product_settings.yaml")
+			if strings.HasPrefix(strings.ToLower(key), "riot") { // der Riot Client selbst
+				continue
+			}
 			add(LRiot, key, "", filepath.FromSlash(m[1]))
 		}
 	}
@@ -126,6 +134,8 @@ func (e *Env) scanPlatform() []*Game {
 }
 
 var rockstarID = regexp.MustCompile(`(?i)(?:Launcher|uninstall)\.exe.+uninstall=(\w+)`)
+
+var bnetID = regexp.MustCompile(`(?i)Battle\.net.*--uid=([^\s"]+)`)
 
 var riotPath = regexp.MustCompile(`(?m)^product_install_full_path:\s*"?([^"\r\n]+?)"?\s*$`)
 

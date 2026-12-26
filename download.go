@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +48,6 @@ type Job struct {
 // werden fortgesetzt oder verworfen, alle anderen bleiben unangetastet.
 type marker struct {
 	Game string `json:"game"`
-	Sig  string `json:"sig"`
 }
 
 func readMarker(dir string) (m marker, ok bool) {
@@ -93,6 +93,13 @@ func (a *App) job(id string) *Job {
 }
 
 func (a *App) jobAction(id, action string) error {
+	trash := ""
+	defer func() {
+		// Läuft nach dem Unlock, damit das Löschen großer Ordner nichts blockiert.
+		if trash != "" {
+			os.RemoveAll(trash)
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	j := a.job(id)
@@ -118,9 +125,7 @@ func (a *App) jobAction(id, action string) error {
 		}
 		if action == "discard" && j.State != stDone && j.Dest != "" {
 			if m, ok := readMarker(j.Dest); ok && m.Game == j.Game.ID {
-				if err := os.RemoveAll(j.Dest); err != nil {
-					return err
-				}
+				trash = j.Dest
 			}
 		}
 		for i, x := range a.jobs {
@@ -252,14 +257,6 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 		return nil, err
 	}
 	dest := filepath.Join(j.Target, fr.DirName)
-	var total int64
-	for _, f := range fr.Files {
-		total += f.S
-	}
-	a.mu.Lock()
-	j.Total = total
-	a.mu.Unlock()
-
 	if lib := a.env.steamLibraryOf(j.Target); lib != "" && fr.Game.Launcher == LSteam {
 		for _, l := range a.env.steamLibraries() {
 			if _, err := os.Stat(filepath.Join(l, "steamapps", "appmanifest_"+fr.Game.Key+".acf")); err == nil {
@@ -286,15 +283,7 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 		return nil, err
 	}
 	defer root.Close()
-	if resumed && old.Sig != sig {
-		// Andere Version oder andere Quelle: angefangene Dateien nicht mischen.
-		for _, f := range fr.Files {
-			if !f.D {
-				root.Remove(filepath.FromSlash(f.P) + partSuffix)
-			}
-		}
-	}
-	mb, _ := json.Marshal(marker{fr.Game.ID, sig})
+	mb, _ := json.Marshal(marker{fr.Game.ID})
 	if err := root.WriteFile(markerName, mb, 0o644); err != nil {
 		return nil, writeHelp(err)
 	}
@@ -302,14 +291,75 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	j.Dest = dest
 	a.mu.Unlock()
 
+	// Spielt der Absender gerade, sind einzelne Dateien gesperrt oder ändern sich.
+	// Die werden übersprungen und in einem neuen Durchgang noch einmal versucht.
+	var skipped []FileEntry
+	for pass := 0; ; pass++ {
+		if pass > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(retryPause):
+			}
+			dir := fr.DirName
+			if fr, sig, err = a.fetchListing(ctx, j); err != nil {
+				return nil, err
+			}
+			if fr.DirName != dir {
+				return nil, errors.New("Das Spiel wurde beim Absender verschoben")
+			}
+			j.done.Store(0)
+		}
+		skipped, err = a.copyPass(ctx, j, root, dest, fr, sig)
+		if errors.Is(err, errChanged) && pass < 4 {
+			continue
+		}
+		if err != nil {
+			return nil, writeHelp(err)
+		}
+		if len(skipped) == 0 || pass >= 2 {
+			break
+		}
+	}
+	var lost int64
+	names := []string{}
+	for _, f := range skipped {
+		lost += f.S
+		if len(names) < 3 {
+			names = append(names, f.P)
+		}
+	}
+	list := strings.Join(names, ", ")
+	if lost > 64<<20 || len(skipped) > 50 {
+		return nil, fmt.Errorf("%d Dateien sind beim Absender gesperrt oder ändern sich gerade (z. B. %s). Dort das Spiel schließen oder das Update abwarten, dann auf Fortsetzen klicken.", len(skipped), list)
+	}
+
+	a.step(j, "Spiel wird eingetragen")
+	removeParts(root)
+	hints := a.register(fr, j.Target, dest)
+	if len(skipped) > 0 {
+		hints = append([]string{fmt.Sprintf("Diese Dateien waren beim Absender in Benutzung und fehlen: %s (insgesamt %d). Lass den Launcher die Dateien überprüfen.", list, len(skipped))}, hints...)
+	}
+	j.done.Store(j.Total)
+	if err := patiently(ctx, func() error { return root.Remove(markerName) }); err != nil {
+		return nil, err
+	}
+	return hints, nil
+}
+
+var retryPause = 3 * time.Second
+
+// copyPass kopiert alles, was im Zielordner noch fehlt, und liefert die übersprungenen Dateien.
+func (a *App) copyPass(ctx context.Context, j *Job, root *os.Root, dest string, fr *FilesResp, sig string) ([]FileEntry, error) {
 	a.step(j, "Vorhandene Dateien werden geprüft")
-	var have int64
+	var have, total int64
 	todo := []int{}
 	for i, f := range fr.Files {
+		total += f.S
 		p := filepath.FromSlash(f.P)
 		if f.D {
 			if err := root.MkdirAll(p, 0o755); err != nil {
-				return nil, writeHelp(err)
+				return nil, err
 			}
 			continue
 		}
@@ -318,11 +368,14 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 			j.done.Add(f.S)
 			continue
 		}
-		if fi, err := root.Stat(p + partSuffix); err == nil {
+		if fi, err := root.Stat(partName(f)); err == nil {
 			have += min(fi.Size(), f.S)
 		}
 		todo = append(todo, i)
 	}
+	a.mu.Lock()
+	j.Total = total
+	a.mu.Unlock()
 	if free, err := freeSpace(dest); err == nil && free < total-have+(256<<20) {
 		return nil, fmt.Errorf("Zu wenig Speicherplatz: %.1f GB nötig, %.1f GB frei", gb(total-have), gb(free))
 	}
@@ -332,18 +385,31 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	defer stop()
 	ch := make(chan int)
 	var wg sync.WaitGroup
-	var once sync.Once
+	var mu sync.Mutex
 	var first error
+	var skipped []FileEntry
 	ref := &listingRef{id: fr.Listing}
 	for range 4 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for i := range ch {
-				if err := a.fetchFile(wctx, j, root, fr.Files[i], i, ref, sig); err != nil {
-					once.Do(func() { first = err; stop() })
-					return
+				err := a.fetchFile(wctx, j, root, fr.Files[i], i, ref, sig)
+				if err == nil {
+					continue
 				}
+				mu.Lock()
+				if errors.Is(err, errSkip) {
+					skipped = append(skipped, fr.Files[i])
+					mu.Unlock()
+					continue
+				}
+				if first == nil {
+					first = err
+				}
+				mu.Unlock()
+				stop()
+				return
 			}
 		}()
 	}
@@ -357,19 +423,47 @@ feed:
 	}
 	close(ch)
 	wg.Wait()
-	if first != nil {
-		return nil, writeHelp(first)
-	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	return skipped, first
+}
 
-	a.step(j, "Spiel wird eingetragen")
-	hints := a.register(fr, j.Target, dest)
-	if err := root.Remove(markerName); err != nil {
-		return nil, err
+var (
+	errSkip    = errors.New("Datei beim Absender gesperrt oder verändert")
+	errChanged = errors.New("Das Spiel wurde beim Absender verändert. Bitte auf Fortsetzen klicken.")
+)
+
+// partName enthält Größe und Zeitstempel, damit nie Teile verschiedener Versionen gemischt werden.
+func partName(f FileEntry) string {
+	return fmt.Sprintf("%s.%x-%x%s", filepath.FromSlash(f.P), f.S, f.M, partSuffix)
+}
+
+// removeParts räumt angefangene Dateien weg, die zu einer älteren Version gehörten.
+func removeParts(root *os.Root) {
+	fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() && strings.HasSuffix(p, partSuffix) {
+			root.Remove(filepath.FromSlash(p))
+		}
+		return nil
+	})
+}
+
+// patiently wiederholt kurze Dateioperationen. Virenscanner halten neue Dateien
+// unter Windows oft einen Moment lang fest.
+func patiently(ctx context.Context, fn func() error) error {
+	var err error
+	for i := 0; i < 25; i++ {
+		if err = fn(); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
-	return hints, nil
+	return err
 }
 
 func abs(n int64) int64  { return max(n, -n) }
@@ -394,7 +488,7 @@ func (a *App) renewListing(ctx context.Context, j *Job, ref *listingRef, old, si
 		return err
 	}
 	if s != sig {
-		return &peerError{409, "Das Spiel wurde beim Absender verändert. Bitte auf Fortsetzen klicken."}
+		return errChanged
 	}
 	ref.id = fr.Listing
 	return nil
@@ -407,7 +501,7 @@ func (a *App) fetchFile(ctx context.Context, j *Job, root *os.Root, fe FileEntry
 			return err
 		}
 	}
-	part := p + partSuffix
+	part := partName(fe)
 	f, err := root.OpenFile(part, os.O_RDWR|os.O_CREATE, 0o644)
 	if err != nil {
 		return err
@@ -449,10 +543,16 @@ func (a *App) fetchFile(ctx context.Context, j *Job, root *os.Root, fe FileEntry
 					if err = a.renewListing(ctx, j, ref, lid, sig); err == nil && try < 6 {
 						continue
 					}
+					if errors.Is(err, errChanged) {
+						return err
+					}
 				case 401:
-					return errors.New("Die PIN wurde geändert. Öffne den PC in der Liste erneut und gib die neue PIN ein.")
-				case 404, 409:
+					return errors.New("Die PIN wurde geändert. Wähle den PC in der Liste erneut aus und gib die neue PIN ein, dann auf Fortsetzen klicken.")
+				case 404:
 					return err
+				case 409, 423:
+					j.done.Add(-off)
+					return errSkip
 				}
 			}
 			if try >= 6 {
@@ -470,10 +570,10 @@ func (a *App) fetchFile(ctx context.Context, j *Job, root *os.Root, fe FileEntry
 		return err
 	}
 	mt := time.Unix(fe.M, 0)
-	if err := root.Chtimes(part, mt, mt); err != nil {
+	if err := patiently(ctx, func() error { return root.Chtimes(part, mt, mt) }); err != nil {
 		return err
 	}
-	return root.Rename(part, p)
+	return patiently(ctx, func() error { return root.Rename(part, p) })
 }
 
 type diskError struct{ err error }

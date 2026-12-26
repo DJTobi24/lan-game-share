@@ -22,7 +22,7 @@ Einer hat das Spiel schon, die anderen wollen mitspielen, und das Internet ist z
 > Kopiert werden nur Spieldateien. Zum Spielen braucht jeder das Spiel im eigenen Account.
 
 > [!NOTE]
-> Version 0.1.0 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests und unter Wine, noch nicht mit echten Launchern unter Windows. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
+> Version 0.1.1 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests und unter Wine, noch nicht mit echten Launchern unter Windows. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
 
 ## Was es kann
 
@@ -96,6 +96,12 @@ Einen anderen Ordner wählen oder das Programm per Rechtsklick als Administrator
 <summary><b>„Der Ordner existiert schon“</b></summary>
 
 Im Ziel liegt bereits ein Ordner mit diesem Namen, oft ein Rest einer alten Installation. Das Programm rührt ihn nicht an. Verschiebe ihn oder lösche ihn selbst, wenn du ihn nicht mehr brauchst.
+</details>
+
+<details>
+<summary><b>„Dateien sind beim Absender gesperrt“</b></summary>
+
+Auf dem anderen PC läuft das Spiel gerade oder es wird aktualisiert. Dort das Spiel schließen und auf **Fortsetzen** klicken. Bereits Kopiertes bleibt erhalten.
 </details>
 
 <details>

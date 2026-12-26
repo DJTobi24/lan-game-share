@@ -172,6 +172,10 @@ func (a *App) peerReq(ctx context.Context, id, method, path string, body []byte)
 		}
 		return nil, fmt.Errorf("Keine Verbindung zu %s. Läuft das Programm dort und ist die Firewall freigegeben?", addr)
 	}
+	if res.StatusCode == http.StatusUnauthorized && a.reauth(ctx, id, token) {
+		res.Body.Close()
+		return a.peerReq(ctx, id, method, path, body)
+	}
 	if res.StatusCode != 200 {
 		defer res.Body.Close()
 		var e struct{ Error string }
@@ -207,7 +211,33 @@ func (a *App) peerAuth(ctx context.Context, id, pin string) error {
 	if p := a.peers[id]; p != nil {
 		p.token = out.Token
 	}
+	a.pins[id] = pin
 	return nil
+}
+
+// reauth meldet sich mit der schon eingegebenen PIN neu an, z. B. nach einem Neustart des Absenders.
+func (a *App) reauth(ctx context.Context, id, used string) bool {
+	a.authMu.Lock()
+	defer a.authMu.Unlock()
+	a.mu.Lock()
+	pin, ok := a.pins[id]
+	p := a.peers[id]
+	renewed := p != nil && p.token != used
+	a.mu.Unlock()
+	if renewed {
+		return true // eine andere Anfrage war schneller
+	}
+	if !ok {
+		return false
+	}
+	err := a.peerAuth(ctx, id, pin)
+	var pe *peerError
+	if errors.As(err, &pe) {
+		a.mu.Lock()
+		delete(a.pins, id)
+		a.mu.Unlock()
+	}
+	return err == nil
 }
 
 // connectManual fügt einen PC per IP hinzu, falls die automatische Suche blockiert ist.

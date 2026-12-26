@@ -8,10 +8,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -197,8 +199,11 @@ func TestResumeAndCorruption(t *testing.T) {
 	if s := p.wait(t, j); s != stError {
 		t.Fatal(s)
 	}
-	part := filepath.Join(j.Dest, "data", "big.pak"+partSuffix)
-	if fi, err := os.Stat(part); err != nil || fi.Size() != blockSize {
+	parts, _ := filepath.Glob(filepath.Join(j.Dest, "data", "big.pak.*"+partSuffix))
+	if len(parts) != 1 {
+		t.Fatal("Teildatei fehlt", parts)
+	}
+	if fi, err := os.Stat(parts[0]); err != nil || fi.Size() < blockSize {
 		t.Fatal("erster Block sollte erhalten sein", err)
 	}
 	broken.Store(false)
@@ -390,4 +395,105 @@ func TestAmazonAndItch(t *testing.T) {
 	if s := strings.Join(got, ","); s != "amazon:Ama Spiel,itch:Eins,itch:Zwei" {
 		t.Fatal(s)
 	}
+}
+
+// Der Absender spielt gerade: Ein Protokoll ändert sich ständig, eine Datei ist gesperrt.
+func TestSenderIsPlaying(t *testing.T) {
+	retryPause = 10 * time.Millisecond
+	var p *pair
+	var n atomic.Int32
+	p = setup(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v1/block" {
+				os.WriteFile(filepath.Join(p.game, "spiel.log"), bytes.Repeat([]byte("x"), 10+int(n.Add(1))), 0o644)
+				p.src.srv.mu.Lock()
+				f := p.src.srv.listings[r.URL.Query().Get("l")].files
+				p.src.srv.mu.Unlock()
+				if i, _ := strconv.Atoi(r.URL.Query().Get("i")); f[i].P == "sperre.db" {
+					httpErr(w, 423, "gesperrt")
+					return
+				}
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	write(t, filepath.Join(p.game, "spiel.log"), []byte("start"))
+	write(t, filepath.Join(p.game, "sperre.db"), []byte("db"))
+	p.share()
+	j := p.start(t)
+	if s := p.wait(t, j); s != stDone {
+		t.Fatal(s, j.Error)
+	}
+	p.check(t)
+	if !strings.Contains(j.Hints[0], "sperre.db") {
+		t.Fatal(j.Hints)
+	}
+	filepath.WalkDir(j.Dest, func(f string, _ os.DirEntry, _ error) error {
+		if strings.HasSuffix(f, partSuffix) {
+			t.Error("Teildatei übrig: " + f)
+		}
+		return nil
+	})
+}
+
+// Startet der Absender neu, meldet sich der Empfänger mit der bekannten PIN selbst wieder an.
+func TestPinSurvivesRestart(t *testing.T) {
+	p := setup(t, nil)
+	p.share()
+	p.src.cfg.PIN = "1234"
+	must(t, p.dst.peerAuth(context.Background(), p.src.cfg.ID, "1234"))
+	p.src.srv.resetTokens()
+	j := p.start(t)
+	if s := p.wait(t, j); s != stDone {
+		t.Fatal(s, j.Error)
+	}
+	p.check(t)
+}
+
+func TestSteamState(t *testing.T) {
+	for in, want := range map[string]string{"4": "4", "68": "4", "6": "6", "1026": "2", "": "2"} {
+		src := &VDF{IsMap: true}
+		src.add("StateFlags", in)
+		s, err := steamManifest(src, "1", "x")
+		must(t, err)
+		v, _ := parseVDF(s)
+		if got := v.Get("AppState").Str("StateFlags"); got != want {
+			t.Errorf("%q wird %q statt %q", in, got, want)
+		}
+	}
+}
+
+// Suche per UDP: Eine fremde Meldung muss ankommen und beantwortet werden.
+func TestDiscover(t *testing.T) {
+	a, err := newApp(Env{}, t.TempDir(), 1234)
+	must(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fail := make(chan error, 1)
+	go func() { fail <- a.discover(ctx) }()
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	must(t, err)
+	defer c.Close()
+	msg, _ := json.Marshal(InfoResp{App: appTag, ID: "x", Name: "Anna", Port: 5555})
+	buf := make([]byte, 2048)
+	for range 20 {
+		select {
+		case err := <-fail:
+			t.Fatal("Suche startet nicht: ", err)
+		default:
+		}
+		c.WriteToUDP(msg, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: peerPort})
+		c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		if n, _, err := c.ReadFromUDP(buf); err == nil {
+			var in InfoResp
+			must(t, json.Unmarshal(buf[:n], &in))
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if in.ID != a.cfg.ID || a.peers["x"] == nil || a.peers["x"].Addr != "127.0.0.1:5555" {
+				t.Fatalf("%+v %+v", in, a.peers)
+			}
+			return
+		}
+	}
+	t.Fatal("keine Antwort")
 }

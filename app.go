@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	version  = "0.1.0"
+	version  = "0.1.1"
 	peerPort = 47810 // TCP für Übertragung, UDP für die Suche
 	uiPort   = 47811 // nur 127.0.0.1
 )
@@ -45,6 +45,9 @@ type App struct {
 	peers    map[string]*Peer
 	jobs     []*Job
 	wake     chan struct{}
+	pins     map[string]string // eingegebene PINs anderer PCs, nur im Speicher
+
+	authMu sync.Mutex
 
 	srv peerServer
 }
@@ -56,7 +59,7 @@ func randHex(n int) string {
 }
 
 func newApp(env Env, dataDir string, port int) (*App, error) {
-	a := &App{env: env, dataDir: dataDir, port: port, peers: map[string]*Peer{}, wake: make(chan struct{}, 1)}
+	a := &App{env: env, dataDir: dataDir, port: port, peers: map[string]*Peer{}, pins: map[string]string{}, wake: make(chan struct{}, 1)}
 	a.srv.init()
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err

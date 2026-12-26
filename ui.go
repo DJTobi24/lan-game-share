@@ -64,10 +64,14 @@ func (u *uiServer) state() any {
 		games = append(games, uiGame{g, a.cfg.Shared[g.ID]})
 		have[g.ID] = true
 	}
+	needed := map[string]bool{}
+	for _, j := range a.jobs {
+		needed[j.PeerID] = true
+	}
 	peers := []uiPeer{}
 	for id, p := range a.peers {
 		on := time.Since(p.Seen) < peerTTL || p.Manual
-		if !on && time.Since(p.Seen) > 10*time.Minute {
+		if !on && !needed[id] && time.Since(p.Seen) > 10*time.Minute {
 			delete(a.peers, id)
 			continue
 		}

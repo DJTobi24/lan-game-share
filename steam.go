@@ -79,7 +79,7 @@ func (e *Env) scanSteam() []*Game {
 			}
 			g := newGame(LSteam, id, app.Str("name"), filepath.Join(lib, "steamapps", "common", dir))
 			g.Size, _ = strconv.ParseInt(app.Str("SizeOnDisk"), 10, 64)
-			g.Partial = app.Str("StateFlags") != "4"
+			g.Partial = !steamComplete(app)
 			// Konto-ID und lokale Pfade verlassen diesen PC nicht.
 			app.Kids = slices.DeleteFunc(app.Kids, func(k *VDF) bool {
 				return strings.EqualFold(k.Key, "LastOwner") || strings.EqualFold(k.Key, "LauncherPath")
@@ -95,6 +95,12 @@ func (e *Env) scanSteam() []*Game {
 // dort sind [ ] als Zeichenklasse nötig.
 func globEscape(p string) string {
 	return strings.ReplaceAll(p, "[", "[[]")
+}
+
+// steamComplete: installiert (4) und kein offenes Update. 64 heißt nur, dass das Spiel gerade läuft.
+func steamComplete(app *VDF) bool {
+	n, err := strconv.Atoi(app.Str("StateFlags"))
+	return err == nil && n&^64 == 4
 }
 
 var digits = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -116,8 +122,10 @@ func steamManifest(src *VDF, appid, installdir string) (string, error) {
 	app.add("universe", "1")
 	app.add("name", src.Str("name"))
 	state := "4" // vollständig installiert
-	if src.Str("StateFlags") != "4" {
-		state = "2" // Steam soll beim Start den Rest nachladen
+	if n, _ := strconv.Atoi(src.Str("StateFlags")); n&4 == 0 {
+		state = "2" // war beim Absender nie fertig installiert
+	} else if !steamComplete(src) {
+		state = "6" // installiert, aber Steam soll ein Update nachladen
 	}
 	app.add("StateFlags", state)
 	app.add("installdir", installdir)

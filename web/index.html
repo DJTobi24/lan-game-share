@@ -175,7 +175,16 @@ const nf=new Intl.NumberFormat("de-DE",{maximumFractionDigits:1});
 function size(n){if(n>=1e9)return nf.format(n/1e9)+" GB";if(n>=1e6)return nf.format(n/1e6)+" MB";return nf.format(n/1e3)+" KB"}
 function dur(s){if(!isFinite(s))return"";if(s<60)return"unter 1 Min.";const m=Math.round(s/60);return m<60?m+" Min.":Math.floor(m/60)+" Std. "+m%60+" Min."}
 // draw zeichnet einen Bereich nur neu, wenn sich seine Daten geändert haben.
-function draw(id,data,fn){const k=JSON.stringify(data);if(drawn[id]===k)return;drawn[id]=k;$("#"+id).replaceChildren(...[fn()].flat().filter(Boolean))}
+// Während eines Klicks wird nicht gezeichnet, sonst verschwindet der Knopf unter der Maus. Der Fokus bleibt erhalten.
+let pressed=false;
+addEventListener("pointerdown",()=>pressed=true,true);
+for(const e of["pointerup","pointercancel","blur"])addEventListener(e,()=>setTimeout(()=>pressed=false),true);
+function draw(id,data,fn){
+  const k=JSON.stringify(data),box=$("#"+id);if(drawn[id]===k||pressed)return;drawn[id]=k;
+  const sel="button,input",i=box.contains(document.activeElement)?[...box.querySelectorAll(sel)].indexOf(document.activeElement):-1;
+  box.replaceChildren(...[fn()].flat().filter(Boolean));
+  if(i>=0)box.querySelectorAll(sel)[i]?.focus({preventScroll:true});
+}
 
 function dialog(title,body,okText,onOk){
   const d=$("#dlg"),err=h("p",{class:"err",role:"alert"});

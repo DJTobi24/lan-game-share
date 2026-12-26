@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -36,14 +37,6 @@ func firstDir(ps ...string) string {
 	return ""
 }
 
-func homeJoin(p string) string {
-	h, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(h, p)
-}
-
 var reserved = map[string]bool{"con": true, "prn": true, "aux": true, "nul": true, "conin$": true, "conout$": true}
 
 func init() {
@@ -55,7 +48,7 @@ func init() {
 // checkName prüft einen einzelnen Datei- oder Ordnernamen. Namen kommen von fremden PCs
 // und dürfen deshalb nie aus dem Zielordner herausführen.
 func checkName(n string) error {
-	bad := n == "" || n == "." || n == ".." || len(n) > 255 || strings.ContainsAny(n, `/\:*?"<>|`) ||
+	bad := n == "" || n == "." || n == ".." || utf8.RuneCountInString(n) > 255 || strings.ContainsAny(n, `/\:*?"<>|`) ||
 		strings.HasSuffix(n, ".") || strings.HasSuffix(n, " ")
 	for _, r := range n {
 		bad = bad || r < 32
