@@ -46,3 +46,7 @@ func startTray(open, quit func()) *tray  { return &tray{} }
 func (t *tray) setTip(string)            {}
 func (t *tray) notify(title, txt string) {}
 func (t *tray) close()                   {}
+
+func isRunning(string) bool   { return false }
+func autostart() bool         { return false }
+func setAutostart(bool) error { return errors.New("Nur unter Windows verfügbar") }

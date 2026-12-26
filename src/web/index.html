@@ -75,6 +75,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .state{padding-left:4px;gap:12px}
 button.w{background:var(--gold);color:var(--ink)}
 .row .a .busy{display:block;text-align:center;color:var(--go);border:3px solid var(--go);padding:5px 0 7px;margin:0 3px}
+button.u{background:#4fc3ff;color:var(--ink)}
 .row .a .queued{color:var(--dim);border-color:var(--line)}
 .got.copied{color:#c9b6ff}
 .job .t{display:grid;grid-template-columns:24px minmax(130px,1fr) 128px 176px 104px 90px 236px;gap:14px;align-items:center}
@@ -146,6 +147,7 @@ dialog p{margin:8px 0}
       <label for="spin">PIN (optional)</label>
       <input type="text" id="spin" inputmode="numeric" maxlength="12" placeholder="4 bis 12 Ziffern">
       <button class="p" id="save">Speichern</button> <span id="saved" class="dim small"></span>
+      <label class="check"><input type="checkbox" class="sw" id="auto"> Mit Windows starten</label>
     </section>
     <section class="win">
       <h2>Firewall</h2>
@@ -261,6 +263,7 @@ function renderUpdate(){
   });
   draw("updstate",[u.available,u.latest,S.version,u.state],()=>"Version "+S.version+(u.state==="checking"?", Suche läuft":u.available?", Update auf "+u.latest+" verfügbar":u.latest?" (aktuell)":""));
   if(document.activeElement!==$("#updauto"))$("#updauto").checked=u.auto;
+  if(document.activeElement!==$("#auto"))$("#auto").checked=S.autostart;
   if(document.activeElement!==$("#pushon"))$("#pushon").checked=S.push;
   $("#link").value=u.link;
 }
@@ -269,18 +272,20 @@ function renderContent(){
   const busy=new Map(S.jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>[j.game.id,j.state]));
   draw("content",[sel,p&&p.name,r,[...busy],hideOwn],()=>{
     if(!p)return h("div",{class:"empty"},px(PC,6),"Kein PC ausgewählt");
-    const head=h("div",{class:"bar"},h("h2",{style:"flex:1;margin:0"},"Spiele von "+p.name),h("button",{onclick:()=>load(p.id)},"Aktualisieren"));
+    const head=h("div",{class:"bar"},h("h2",{style:"flex:1;margin:0"},"Spiele von "+p.name),h("button",{onclick:()=>load(p.id)},"Neu laden"));
     if(!r||r.loading)return[head,h("div",{class:"empty"},"Wird geladen")];
     if(r.need_pin)return[head,h("div",{class:"empty"},h("p",{},"PIN erforderlich"),h("button",{class:"p",onclick:()=>askPin(p)},"PIN eingeben"))];
     if(r.error)return[head,h("div",{class:"empty err"},r.error)];
     if(!r.games.length)return[head,h("div",{class:"empty"},"Keine freigegebenen Spiele")];
-    const own=r.games.filter(g=>g.have==="installed"||g.have==="copied").length,list=r.games.filter(g=>!hideOwn||g.have!=="installed"&&g.have!=="copied");
+    const mine=g=>g.have==="copied"||g.have==="installed"&&g.order>=0,own=r.games.filter(mine).length,list=r.games.filter(g=>!hideOwn||!mine(g));
     return[head,own>0&&h("label",{class:"check have"},h("input",{type:"checkbox",class:"sw",checked:hideOwn,onchange:e=>{hideOwn=e.target.checked;renderContent()}}),
         "Vorhandene ausblenden ("+own+")"),
       !list.length&&h("div",{class:"empty"},"Alle Spiele vorhanden"),h("div",{},list.map(g=>h("div",{class:"row"},cart(g.launcher),
-      h("div",{class:"n"},g.name,h("div",{class:"dim small"},(LN[g.launcher]||"Andere")+(g.partial?", Update ausstehend":"")+(g.other?", vorhanden bei "+(LN[g.other]||g.other):"")),
+      h("div",{class:"n"},g.name,h("div",{class:"dim small"},(LN[g.launcher]||"Andere")+(g.partial?", Update ausstehend":"")+(g.other?", vorhanden bei "+(LN[g.other]||g.other):"")+(g.order>0?", ältere Version":"")),
+        g.order<0&&h("div",{class:"dim small"},"Version "+g.mine+" > "+g.version),
         g.where&&g.have!=="installed"&&h("div",{class:"dim small"},g.where)),h("span",{class:"s"},size(g.size)),
       h("div",{class:"a"},busy.has(g.id)?h("span",{class:"busy "+busy.get(g.id)},busy.get(g.id)==="queued"?"Wartet":"Wird geladen"):
+      g.order<0?h("button",{class:"u",onclick:()=>updateGame(p,g)},"Aktualisieren"):
       g.have==="installed"||g.have==="copied"?h("span",{class:"got "+g.have},px(TICK,2,g.have==="copied"?"#c9b6ff":"#7ff0d0"),g.have==="installed"?"Installiert":"Kopiert"):
       g.have==="partial"?h("button",{class:"w",title:"Schon Kopiertes bleibt erhalten",onclick:()=>resume(p,g)},"Fortsetzen"):
       h("button",{class:"p",onclick:()=>fetchGame(p,g)},"Holen")))))];
@@ -316,10 +321,10 @@ function renderJobs(){
   $("#jobs").hidden=!S.jobs.length&&!S.uploads.length;
   draw("jobs",[S.jobs,S.uploads],()=>[...S.jobs.map(j=>{
     const b=(t,a,c)=>h("button",{class:"small "+(c||""),onclick:()=>act("job",{id:j.id,action:a})},t),halt=j.state==="stopped"||j.state==="error";
-    return transfer(j.state,j.game.name,"von "+j.peer_name,{queued:"Wartet",running:"Download",stopped:"Angehalten",error:"Fehler",done:"Fertig"}[j.state],
+    return transfer(j.state,j.game.name,"von "+j.peer_name,{queued:"Wartet",running:j.update?"Update":"Download",stopped:"Angehalten",error:"Fehler",done:"Fertig"}[j.state],
       {done:j.done,total:j.total,speed:j.state==="running"?j.speed:0},j.state==="running"&&!j.speed&&j.step,[
         (j.state==="running"||j.state==="queued")&&b("Anhalten","stop"),
-        halt&&h("button",{class:"small",onclick:()=>dialog("Übertragung verwerfen?",h("p",{},"Kopierte Dateien werden gelöscht: "+j.game.name),"Verwerfen",()=>api("job",{id:j.id,action:"discard"}).then(tick))},"Verwerfen"),
+        halt&&h("button",{class:"small",onclick:()=>dialog("Übertragung verwerfen?",h("p",{},j.update?"Das installierte Spiel bleibt unverändert.":"Kopierte Dateien werden gelöscht: "+j.game.name),"Verwerfen",()=>api("job",{id:j.id,action:"discard"}).then(tick))},"Verwerfen"),
         halt&&b("Fortsetzen","resume","w"),
         j.state==="done"&&b("Ausblenden","remove")],j.game.launcher,
       [j.error&&h("div",{class:"err small"},j.error),j.state==="done"&&j.hints.length>0&&h("ol",{class:"small"},j.hints.map(x=>h("li",{},x)))]);
@@ -351,6 +356,12 @@ function askPin(p){
   if(!p||$("#dlg").open)return;
   const i=h("input",{type:"text",inputmode:"numeric",maxlength:"12",id:"pin",autocomplete:"off"});
   dialog(p.name,[h("label",{for:"pin"},"PIN"),i],"Verbinden",async()=>{await api("peer/pin",{id:p.id,pin:i.value.trim()});load(p.id)});
+}
+function updateGame(p,g){
+  const l={steam:"Steam",epic:"Epic Games Launcher"}[g.launcher];
+  dialog(g.name+" aktualisieren",[h("p",{},"Version "+g.mine+" > "+g.version),
+    h("p",{class:"dim"},"Spiel"+(l?" und "+l:"")+" vorher schließen. Veränderte Spieldateien (Mods) werden ersetzt.")],"Aktualisieren",
+    async()=>{await api("game/update",{peer:p.id,game:g.id});tick()});
 }
 async function fetchGame(p,g){
   let t;try{t=(await api("targets",{launcher:g.launcher})).targets}catch(e){return fail(e)}
@@ -385,6 +396,7 @@ $("#addpeer").onclick=()=>{
 $("#save").onclick=()=>api("settings",{name:$("#sname").value,pin:$("#spin").value.trim()}).then(()=>{$("#saved").textContent="Gespeichert";tick()}).catch(fail);
 $("#updcheck").onclick=async e=>{const b=e.target;b.disabled=true;later="";try{await api("update/check")}catch(x){fail(x)}b.disabled=false;tick()};
 $("#updauto").onchange=e=>act("update/auto",{on:e.target.checked});
+$("#auto").onchange=e=>act("autostart",{on:e.target.checked});
 $("#pushon").onchange=e=>act("push",{on:e.target.checked});
 addEventListener("pagehide",()=>fetch("/api/closed",{method:"POST",keepalive:true,headers:{"X-LGS":"1","Content-Type":"application/json"},body:"{}"}).catch(()=>{}));
 $("#page").onclick=()=>act("page");

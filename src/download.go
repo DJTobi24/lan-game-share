@@ -30,6 +30,7 @@ type Job struct {
 	PeerID   string     `json:"peer"`
 	PeerName string     `json:"peer_name"`
 	Game     RemoteGame `json:"game"`
+	Update   bool       `json:"update"` // installiertes Spiel aktualisieren
 	Target   string     `json:"target"` // Überordner
 	Dest     string     `json:"dest"`   // tatsächlicher Spielordner
 	State    string     `json:"state"`
@@ -66,6 +67,10 @@ func (a *App) enqueue(peerID string, g RemoteGame, target string) error {
 	if !filepath.IsAbs(target) {
 		return errors.New("Vollständiger Ordnerpfad erforderlich")
 	}
+	return a.addJob(peerID, &Job{Game: g, Target: filepath.Clean(target)})
+}
+
+func (a *App) addJob(peerID string, n *Job) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p := a.peers[peerID]
@@ -73,12 +78,12 @@ func (a *App) enqueue(peerID string, g RemoteGame, target string) error {
 		return errors.New("PC nicht erreichbar")
 	}
 	for _, j := range a.jobs {
-		if j.Game.ID == g.ID && (j.State == stQueued || j.State == stRunning) {
+		if j.Game.ID == n.Game.ID && (j.State == stQueued || j.State == stRunning) {
 			return errors.New("Spiel wird bereits geladen")
 		}
 	}
-	a.jobs = append(a.jobs, &Job{ID: randHex(6), PeerID: peerID, PeerName: p.Name, Game: g,
-		Target: filepath.Clean(target), State: stQueued, Total: g.Size, Hints: []string{}})
+	n.ID, n.PeerID, n.PeerName, n.State, n.Total, n.Hints = randHex(6), peerID, p.Name, stQueued, n.Game.Size, []string{}
+	a.jobs = append(a.jobs, n)
 	a.kick()
 	return nil
 }
@@ -93,11 +98,14 @@ func (a *App) job(id string) *Job {
 }
 
 func (a *App) jobAction(id, action string) error {
-	trash := ""
+	trash, drop := "", ""
 	defer func() {
 		// Läuft nach dem Unlock, damit das Löschen großer Ordner nichts blockiert.
 		if trash != "" {
 			os.RemoveAll(trash)
+		}
+		if drop != "" {
+			dropUpdate(drop)
 		}
 	}()
 	a.mu.Lock()
@@ -123,7 +131,9 @@ func (a *App) jobAction(id, action string) error {
 		if active {
 			return errors.New("Übertragung ist noch aktiv")
 		}
-		if action == "discard" && j.State != stDone && j.Dest != "" {
+		if action == "discard" && j.State != stDone && j.Update {
+			drop = j.Dest
+		} else if action == "discard" && j.State != stDone && j.Dest != "" {
 			if m, ok := readMarker(j.Dest); ok && m.Game == j.Game.ID {
 				trash = j.Dest
 			}
@@ -177,12 +187,16 @@ func (a *App) jobLoop() {
 			}
 			a.mu.Unlock()
 			a.reportEnd(j, err == nil)
+			what := "Kopieren"
+			if j.Update {
+				what = "Update"
+			}
 			switch {
 			case err == nil:
 				go a.scan()
-				a.push("Kopieren abgeschlossen", j.Game.Name+" von "+j.PeerName)
+				a.push(what+" abgeschlossen", j.Game.Name+" von "+j.PeerName)
 			case !stopped:
-				a.push("Kopieren fehlgeschlagen", j.Game.Name+": "+err.Error())
+				a.push(what+" fehlgeschlagen", j.Game.Name+": "+err.Error())
 			}
 		}
 	}
@@ -267,6 +281,9 @@ func writeHelp(err error) error {
 func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 	j.done.Store(0)
 	a.step(j, "Dateiliste wird geladen")
+	if j.Update {
+		return a.runUpdate(ctx, j)
+	}
 	fr, sig, err := a.fetchListing(ctx, j)
 	if err != nil {
 		return nil, err
@@ -330,7 +347,7 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 			}
 			j.done.Store(0)
 		}
-		skipped, err = a.copyPass(ctx, j, root, dest, fr, sig)
+		skipped, err = a.copyPass(ctx, j, root, dest, fr, sig, nil)
 		if errors.Is(err, errChanged) && pass < 4 {
 			continue
 		}
@@ -370,11 +387,15 @@ func (a *App) runJob(ctx context.Context, j *Job) ([]string, error) {
 var retryPause = 3 * time.Second
 
 // copyPass kopiert alles, was im Zielordner noch fehlt, und liefert die übersprungenen Dateien.
-func (a *App) copyPass(ctx context.Context, j *Job, root *os.Root, dest string, fr *FilesResp, sig string) ([]FileEntry, error) {
+// Mit only werden nur diese Dateien beachtet.
+func (a *App) copyPass(ctx context.Context, j *Job, root *os.Root, dest string, fr *FilesResp, sig string, only map[int]bool) ([]FileEntry, error) {
 	a.step(j, "Dateien werden geprüft")
 	var have, total int64
 	todo := []int{}
 	for i, f := range fr.Files {
+		if only != nil && !only[i] {
+			continue
+		}
 		total += f.S
 		p := filepath.FromSlash(f.P)
 		if f.D {

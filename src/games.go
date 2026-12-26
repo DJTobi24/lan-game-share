@@ -33,6 +33,7 @@ type Game struct {
 	Name     string `json:"name"`
 	Dir      string `json:"dir"`
 	Size     int64  `json:"size"`
+	Version  string `json:"version"`
 	Partial  bool   `json:"partial"` // Launcher meldet Update oder unvollständige Installation
 
 	Steam *VDF            `json:"-"` // AppState aus dem appmanifest
@@ -84,6 +85,7 @@ func (e *Env) scanGames(folders []string) []*Game {
 		if g.Size <= 0 {
 			g.Size = dirSize(g.Dir)
 		}
+		g.Version = cleanText(gameVersion(g), 64)
 		out = append(out, g)
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -233,4 +234,76 @@ func alertBox(msg string) {
 	t, _ := windows.UTF16PtrFromString("LAN Game Share")
 	m, _ := windows.UTF16PtrFromString(msg)
 	windows.MessageBox(0, m, t, windows.MB_ICONERROR)
+}
+
+// isRunning sucht einen laufenden Prozess nach Dateinamen.
+func isRunning(name string) bool {
+	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(h)
+	var p windows.ProcessEntry32
+	p.Size = uint32(unsafe.Sizeof(p))
+	for err = windows.Process32First(h, &p); err == nil; err = windows.Process32Next(h, &p) {
+		if strings.EqualFold(windows.UTF16ToString(p.ExeFile[:]), name) {
+			return true
+		}
+	}
+	return false
+}
+
+// Autostart über den Run-Schlüssel des angemeldeten Benutzers, ohne Administratorrechte.
+const (
+	runKey      = `Software\Microsoft\Windows\CurrentVersion\Run`
+	approvedKey = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run` // Schalter im Task-Manager
+	runName     = "LAN Game Share"
+)
+
+func runCommand() (string, error) {
+	exe, err := os.Executable()
+	return `"` + exe + `" -no-open`, err
+}
+
+func autostart() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	have, _, err := k.GetStringValue(runName)
+	want, _ := runCommand()
+	if err != nil || !strings.EqualFold(have, want) {
+		return false
+	}
+	if s, err := registry.OpenKey(registry.CURRENT_USER, approvedKey, registry.QUERY_VALUE); err == nil {
+		defer s.Close()
+		if b, _, err := s.GetBinaryValue(runName); err == nil && len(b) > 0 && b[0]&1 == 1 {
+			return false
+		}
+	}
+	return true
+}
+
+func setAutostart(on bool) error {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	if s, err := registry.OpenKey(registry.CURRENT_USER, approvedKey, registry.SET_VALUE); err == nil {
+		s.DeleteValue(runName)
+		s.Close()
+	}
+	if !on {
+		if err := k.DeleteValue(runName); !errors.Is(err, registry.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	cmd, err := runCommand()
+	if err != nil {
+		return err
+	}
+	return k.SetStringValue(runName, cmd)
 }

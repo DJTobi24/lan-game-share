@@ -151,8 +151,11 @@ func (a *App) findLocked(id string) *Game {
 }
 
 func (a *App) run() {
-	go a.scan()
-	go a.jobLoop()
+	go func() {
+		a.scan()
+		a.recoverUpdates()
+		a.jobLoop()
+	}()
 	go func() {
 		for range time.Tick(30 * time.Second) {
 			if a.busy() {

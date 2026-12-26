@@ -71,7 +71,7 @@ func checkRel(p string) error {
 		}
 	}
 	last := strings.ToLower(parts[len(parts)-1])
-	if strings.HasSuffix(last, partSuffix) || strings.EqualFold(p, markerName) {
+	if strings.EqualFold(parts[0], updDir) || strings.HasSuffix(last, partSuffix) || strings.EqualFold(p, markerName) {
 		return fmt.Errorf("unzulässiger Pfad %q", p)
 	}
 	return nil

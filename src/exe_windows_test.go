@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -211,4 +212,64 @@ func TestTray(t *testing.T) {
 	tr.setTip("LAN Game Share\nTest")
 	tr.notify("Titel", strings.Repeat("ä", 400))
 	time.Sleep(500 * time.Millisecond)
+}
+
+func TestAutostart(t *testing.T) {
+	if autostart() {
+		t.Fatal("Autostart ist schon an")
+	}
+	defer setAutostart(false)
+	must(t, setAutostart(true))
+	if !autostart() {
+		t.Fatal("Autostart fehlt")
+	}
+	// im Task-Manager deaktiviert
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, approvedKey, registry.SET_VALUE)
+	must(t, err)
+	defer k.Close()
+	must(t, k.SetBinaryValue(runName, []byte{3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
+	if autostart() {
+		t.Fatal("Task-Manager wird ignoriert")
+	}
+	must(t, setAutostart(true))
+	if !autostart() {
+		t.Fatal("lässt sich nicht wieder einschalten")
+	}
+	must(t, setAutostart(false))
+	must(t, setAutostart(false))
+	if autostart() {
+		t.Fatal("Autostart bleibt an")
+	}
+}
+
+// Ein laufendes Spiel wird erkannt und nicht angetastet.
+func TestGameRunning(t *testing.T) {
+	d := t.TempDir()
+	self, err := os.ReadFile(os.Args[0])
+	must(t, err)
+	write(t, filepath.Join(d, "spiel.exe"), self)
+	root, err := os.OpenRoot(d)
+	must(t, err)
+	defer root.Close()
+	must(t, notInUse(context.Background(), root, []string{"spiel.exe", "fehlt.dll"}))
+	must(t, root.Chmod("spiel.exe", 0o444))
+	must(t, notInUse(context.Background(), root, []string{"spiel.exe"}))
+
+	cmd := exec.Command(filepath.Join(d, "spiel.exe"), "-test.run=TestHelperSleep")
+	cmd.Env = append(os.Environ(), "LGS_SLEEP=1")
+	must(t, cmd.Start())
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	time.Sleep(500 * time.Millisecond)
+	if !isRunning("SPIEL.exe") || isRunning("gibtsnicht.exe") {
+		t.Error("Prozesssuche falsch")
+	}
+	if err := notInUse(context.Background(), root, []string{"spiel.exe"}); err == nil {
+		t.Error("laufendes Spiel nicht erkannt")
+	}
+}
+
+func TestHelperSleep(t *testing.T) {
+	if os.Getenv("LGS_SLEEP") != "" {
+		time.Sleep(20 * time.Second)
+	}
 }

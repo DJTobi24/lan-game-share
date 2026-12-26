@@ -53,24 +53,32 @@ func (e *Env) registerEpic(raw json.RawMessage, appName, dest string) error {
 	if e.EpicManifests == "" || !isDir(e.EpicManifests) {
 		return errors.New("Epic Games Launcher nicht gefunden")
 	}
+	name, b, err := epicRecord(raw, appName, dest)
+	if err != nil {
+		return err
+	}
+	return writeNew(filepath.Join(e.EpicManifests, name), b)
+}
+
+// epicRecord baut aus dem Eintrag des Absenders den für diesen PC.
+func epicRecord(raw json.RawMessage, appName, dest string) (name string, b []byte, err error) {
 	var m map[string]any
 	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.UseNumber()
 	if err := d.Decode(&m); err != nil {
-		return errors.New("Epic-Daten ungültig")
+		return "", nil, errors.New("Epic-Daten ungültig")
 	}
 	guid, _ := m["InstallationGuid"].(string)
 	if !hex32.MatchString(guid) || m["AppName"] != appName {
-		return errors.New("Epic-Daten unvollständig")
+		return "", nil, errors.New("Epic-Daten unvollständig")
 	}
 	m["InstallLocation"] = dest
 	m["ManifestLocation"] = filepath.Join(dest, ".egstore")
 	m["StagingLocation"] = filepath.Join(dest, ".egstore", "bps")
 	m["bIsIncompleteInstall"] = false
 	m["bNeedsValidation"] = true // Epic prüft die Dateien dann selbst
-	b, err := json.MarshalIndent(m, "", "\t")
-	if err != nil {
-		return err
+	if b, err = json.MarshalIndent(m, "", "\t"); err != nil {
+		return "", nil, err
 	}
-	return writeNew(filepath.Join(e.EpicManifests, strings.ToUpper(guid)+".item"), b)
+	return strings.ToUpper(guid) + ".item", b, nil
 }

@@ -32,10 +32,10 @@ LAN Game Share überträgt installierte Spiele direkt zwischen Windows-PCs, ohne
 - Erkennung installierter Spiele aus zehn Launchern, weitere Ordner manuell hinzufügbar
 - Freigabe pro Spiel, optionaler PIN-Schutz
 - Anzeige bereits installierter, kopierter und unvollständiger Spiele
+- Aktualisierung veralteter Spiele über andere PCs im Netzwerk
 - Fortsetzen unterbrochener Übertragungen
 - SHA-256-Prüfung aller übertragenen Daten
-- Vorhandene Spielordner werden nicht überschrieben
-- Hintergrundbetrieb mit Symbol im Infobereich und Benachrichtigungen
+- Hintergrundbetrieb mit Symbol im Infobereich, Benachrichtigungen und optionalem Autostart
 - Integrierte Updates
 
 ## Schnellstart
@@ -53,6 +53,15 @@ LAN Game Share überträgt installierte Spiele direkt zwischen Windows-PCs, ohne
 | ![Freigaben verwalten](docs/spiele-teilen.png) | ![Zielordner auswählen](docs/ziel-waehlen.png) |
 
 Nach dem Schließen des Fensters läuft das Programm im Infobereich der Taskleiste weiter. Zum Beenden das Symbol mit der rechten Maustaste anklicken und **Beenden** wählen.
+
+## Spiele aktualisieren
+
+Besitzt ein anderer PC eine neuere Version eines installierten Spiels, wird in der Spieleliste **Aktualisieren** angezeigt. Verfügbar für Steam, Epic Games, EA App, Battle.net und GOG Galaxy, sofern der Launcher eine vergleichbare Versionsangabe bereitstellt. Auf beiden PCs ist Version 0.1.3 oder neuer erforderlich.
+
+- Übertragen werden nur neue und geänderte Dateien.
+- Der Austausch beginnt erst nach vollständiger Übertragung und Prüfung. Bei einem Fehler wird die vorherige Version wiederhergestellt.
+- Spielstände und Einstellungen im Spielordner werden anhand üblicher Datei- und Ordnernamen erkannt und nicht ersetzt. Zusätzliche Dateien bleiben erhalten, veränderte Spieldateien (Mods) werden ersetzt.
+- Das Spiel sowie Steam oder der Epic Games Launcher müssen während der Aktualisierung geschlossen sein.
 
 ## Unterstützte Launcher
 
@@ -130,6 +139,7 @@ Den Spielordner unter **Freigaben > Ordner hinzufügen** manuell angeben und das
 | Andere PCs haben nur Lesezugriff auf freigegebene Spiele | [`server.go`](src/server.go) |
 | Empfangene Dateien werden nur innerhalb des Spielordners gespeichert | [`files.go`](src/files.go), [`download.go`](src/download.go) |
 | Kein Auslesen von Passwörtern, keine Weitergabe der Steam-Konto-ID | [`steam.go`](src/steam.go) |
+| Installierte Spiele werden nur nach Bestätigung aktualisiert | [`gameupdate.go`](src/gameupdate.go) |
 | Administratorrechte nur für die Firewall-Freigabe | [`platform_windows.go`](src/platform_windows.go) |
 
 **Einschränkungen**

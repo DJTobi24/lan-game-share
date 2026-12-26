@@ -13,6 +13,8 @@ type PeerGame struct {
 	Have  string `json:"have"`  // "", "installed", "copied" oder "partial"
 	Where string `json:"where"` // Ordner auf diesem PC
 	Into  string `json:"into"`  // dessen Überordner, Ziel beim Fortsetzen
+	Mine  string `json:"mine"`  // hier installierte Version
+	Order int    `json:"order"` // -1: hier älter als beim anderen PC, 1: hier neuer
 	Other string `json:"other"` // Launcher, bei dem ein Spiel mit gleichem Namen installiert ist
 }
 
@@ -49,11 +51,15 @@ func (a *App) present(gs []RemoteGame) []PeerGame {
 	targets := map[string][]Target{}
 	out := []PeerGame{}
 	for _, g := range gs {
+		g.Version = cleanText(g.Version, 64)
 		p := PeerGame{RemoteGame: g}
 		same := names[plainName(g.Name)]
 		// Die ID eigener Ordner entsteht aus dem Pfad und sagt über PCs hinweg nichts aus, dort zählt der Name.
 		if o := own[g.ID]; o != nil && g.Launcher != LFolder {
-			p.Have, p.Where = "installed", o.Dir
+			p.Have, p.Where, p.Mine = "installed", o.Dir, o.Version
+			if c, ok := cmpVersion(o.Version, g.Version); ok && c != 0 && !g.Partial {
+				p.Order = max(-1, min(1, c))
+			}
 		} else if g.Launcher == LFolder && same != nil && same.Launcher == LFolder {
 			p.Have, p.Where = "copied", same.Dir
 		} else {

@@ -122,6 +122,7 @@ type RemoteGame struct {
 	Size     int64  `json:"size"`
 	Partial  bool   `json:"partial"`
 	Dir      string `json:"dir"` // nur der Ordnername, nicht der Pfad
+	Version  string `json:"version"`
 }
 
 type FilesResp struct {
@@ -181,6 +182,7 @@ func (a *App) peerHandler() http.Handler {
 	}))
 	mux.HandleFunc("GET /v1/games/{id}/files", a.authed(a.handleFiles))
 	mux.HandleFunc("GET /v1/block", a.authed(a.handleBlock))
+	mux.HandleFunc("GET /v1/sum", a.authed(a.handleSum))
 	mux.HandleFunc("POST /v1/end", a.authed(a.handleEnd))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Browser schicken Origin mit. Webseiten sollen hier nichts abfragen können.
@@ -197,7 +199,7 @@ func remote(g *Game) RemoteGame {
 	if g.Launcher == LFolder {
 		key = "" // wäre der volle lokale Pfad
 	}
-	return RemoteGame{g.ID, g.Launcher, key, g.Name, g.Size, g.Partial, filepath.Base(g.Dir)}
+	return RemoteGame{g.ID, g.Launcher, key, g.Name, g.Size, g.Partial, filepath.Base(g.Dir), g.Version}
 }
 
 func (a *App) handleAuth(w http.ResponseWriter, r *http.Request) {
@@ -284,13 +286,14 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, FilesResp{remote(g), l.id, filepath.Base(g.Dir), files, g.Steam, g.Epic})
 }
 
-func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
+// openBlock prüft die Anfrage und öffnet die Datei. Im Fehlerfall ist f nil und die Antwort schon geschrieben.
+func (a *App) openBlock(w http.ResponseWriter, r *http.Request) (f *os.File, off, n int64, g *Game, l *listing) {
 	q := r.URL.Query()
 	i, e1 := strconv.Atoi(q.Get("i"))
-	off, e2 := strconv.ParseInt(q.Get("o"), 10, 64)
+	at, e2 := strconv.ParseInt(q.Get("o"), 10, 64)
 	s := &a.srv
 	s.mu.Lock()
-	l := s.listings[q.Get("l")]
+	l = s.listings[q.Get("l")]
 	if l != nil {
 		l.used = time.Now()
 	}
@@ -299,12 +302,12 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 410, "Dateiliste abgelaufen")
 		return
 	}
-	g := a.sharedGame(l.game)
+	g = a.sharedGame(l.game)
 	if g == nil {
 		httpErr(w, 404, "Spiel ist nicht mehr freigegeben")
 		return
 	}
-	if e1 != nil || e2 != nil || i < 0 || i >= len(l.files) || l.files[i].D || off < 0 || off >= l.files[i].S {
+	if e1 != nil || e2 != nil || i < 0 || i >= len(l.files) || l.files[i].D || at < 0 || at >= l.files[i].S {
 		httpErr(w, 400, "ungültiger Block")
 		return
 	}
@@ -315,7 +318,7 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer root.Close()
-	f, err := root.Open(filepath.FromSlash(fe.P))
+	file, err := root.Open(filepath.FromSlash(fe.P))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			httpErr(w, 409, "Datei nicht gefunden: "+fe.P)
@@ -324,17 +327,44 @@ func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	defer f.Close()
-	if fi, err := f.Stat(); err != nil || fi.Size() != fe.S || fi.ModTime().Unix() != fe.M {
+	defer func() {
+		if f == nil {
+			file.Close()
+		}
+	}()
+	if fi, err := file.Stat(); err != nil || fi.Size() != fe.S || fi.ModTime().Unix() != fe.M {
 		httpErr(w, 409, "Datei wurde geändert: "+fe.P)
 		return
 	}
-	n := min(blockSize, fe.S-off)
-	if _, err := f.ReadAt(make([]byte, 1), off); err != nil { // z. B. vom laufenden Spiel gesperrt
+	if _, err := file.ReadAt(make([]byte, 1), at); err != nil { // z. B. vom laufenden Spiel gesperrt
 		httpErr(w, 423, "Datei in Benutzung: "+fe.P)
 		return
 	}
+	return file, at, min(blockSize, fe.S-at), g, l
+}
 
+// handleSum liefert die Prüfsumme eines Blocks, damit der Empfänger unveränderte Dateien nicht laden muss.
+func (a *App) handleSum(w http.ResponseWriter, r *http.Request) {
+	f, off, n, _, _ := a.openBlock(w, r)
+	if f == nil {
+		return
+	}
+	defer f.Close()
+	h := sha256.New()
+	if m, err := io.Copy(h, io.NewSectionReader(f, off, n)); err != nil || m != n {
+		httpErr(w, 423, "Datei in Benutzung")
+		return
+	}
+	writeJSON(w, 200, map[string]string{"sha256": hex.EncodeToString(h.Sum(nil))})
+}
+
+func (a *App) handleBlock(w http.ResponseWriter, r *http.Request) {
+	f, off, n, g, l := a.openBlock(w, r)
+	if f == nil {
+		return
+	}
+	defer f.Close()
+	s := &a.srv
 	have, _ := strconv.ParseInt(r.Header.Get("X-Done"), 10, 64)
 	u := a.beginUpload(r, g, l, have)
 	w.Header().Set("Trailer", "X-Sha256")

@@ -91,7 +91,7 @@ func (u *uiServer) state() any {
 		jobs = append(jobs, b)
 	}
 	return map[string]any{"version": version, "name": a.cfg.Name, "pin": a.cfg.PIN, "ips": ips, "port": a.port,
-		"scanning": a.scanning, "games": games, "peers": peers, "jobs": jobs, "uploads": ups, "warn": u.warn, "update": upd, "push": !a.cfg.NoPush}
+		"scanning": a.scanning, "games": games, "peers": peers, "jobs": jobs, "uploads": ups, "warn": u.warn, "update": upd, "push": !a.cfg.NoPush, "autostart": autostart()}
 }
 
 var pinRe = regexp.MustCompile(`^[0-9]{4,12}$`)
@@ -214,6 +214,19 @@ func (u *uiServer) handler() http.Handler {
 		}
 		return nil, errors.New("Spiel ist nicht mehr freigegeben")
 	})
+	api("game/update", func(ctx context.Context, in uiReq) (any, error) {
+		gs := []RemoteGame{}
+		if err := a.peerJSON(ctx, in.Peer, "GET", "/v1/games", nil, 16<<20, &gs); err != nil {
+			return nil, err
+		}
+		for _, g := range gs {
+			if g.ID == in.Game {
+				return nil, a.enqueueUpdate(in.Peer, g)
+			}
+		}
+		return nil, errors.New("Spiel ist nicht mehr freigegeben")
+	})
+	api("autostart", func(_ context.Context, in uiReq) (any, error) { return nil, setAutostart(in.On) })
 	api("job", func(_ context.Context, in uiReq) (any, error) { return nil, a.jobAction(in.ID, in.Action) })
 	api("firewall", func(context.Context, uiReq) (any, error) { return nil, setupFirewall() })
 	api("closed", func(context.Context, uiReq) (any, error) { go a.uiClosed(); return nil, nil })
