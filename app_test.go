@@ -7,12 +7,14 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -111,6 +113,19 @@ func (p *pair) share() { p.src.cfg.Shared[p.src.games[0].ID] = true }
 func (p *pair) start(t *testing.T) *Job {
 	must(t, p.dst.enqueue(p.src.cfg.ID, remote(p.src.games[0]), filepath.Join(p.lib, "steamapps", "common")))
 	return p.dst.jobs[len(p.dst.jobs)-1]
+}
+func (p *pair) scanned(t *testing.T) {
+	t.Helper()
+	for range 500 {
+		p.dst.mu.Lock()
+		busy := p.dst.scanning
+		p.dst.mu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("Suche endet nicht")
 }
 func (p *pair) wait(t *testing.T, j *Job) string {
 	t.Helper()
@@ -532,6 +547,7 @@ func TestPresent(t *testing.T) {
 		t.Fatal(s)
 	}
 	p.dst.scan()
+	p.scanned(t)
 	if g := have(); g.Have != "installed" {
 		t.Fatalf("%+v", g)
 	}
@@ -593,5 +609,40 @@ func TestClosedNotice(t *testing.T) {
 	a.uiClosed()
 	if a.uiClosed(); n != 1 {
 		t.Fatal(n)
+	}
+}
+
+// Ein Spiel, das während einer laufenden Suche dazukommt, darf nicht fehlen.
+func TestScanWhileScanning(t *testing.T) {
+	d := steamDir(t)
+	for i := range 400 { // viele Einträge, damit die erste Suche lange genug dauert
+		write(t, filepath.Join(d, "steamapps", fmt.Sprintf("appmanifest_%d.acf", 10000+i)), []byte(acf))
+	}
+	a, err := newApp(Env{SteamDir: d}, t.TempDir(), 1)
+	must(t, err)
+	scanning := func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.scanning }
+	id := gameID(LSteam, "4712")
+	for i := range 10 {
+		dir := filepath.Join(d, "steamapps", "common", "Neu")
+		write(t, filepath.Join(dir, "a.exe"), []byte("x"))
+		f := filepath.Join(d, "steamapps", "appmanifest_4712.acf")
+		go a.scan()
+		for !scanning() {
+			runtime.Gosched()
+		}
+		time.Sleep(time.Millisecond)
+		write(t, f, []byte(strings.NewReplacer("4711", "4712", "Test Game", "Neu").Replace(acf)))
+		a.scan()
+		for scanning() {
+			time.Sleep(time.Millisecond)
+		}
+		a.mu.Lock()
+		g := a.findLocked(id)
+		a.mu.Unlock()
+		if g == nil {
+			t.Fatalf("Durchlauf %d: Spiel fehlt", i)
+		}
+		must(t, os.Remove(f))
+		a.scan()
 	}
 }

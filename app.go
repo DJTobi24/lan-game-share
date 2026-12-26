@@ -47,6 +47,7 @@ type App struct {
 	cfg      Config
 	games    []*Game
 	scanning bool
+	rescan   bool
 	peers    map[string]*Peer
 	jobs     []*Job
 	wake     chan struct{}
@@ -109,19 +110,25 @@ func (a *App) saveLocked() error {
 	return os.Rename(tmp, a.cfgPath())
 }
 
+// scan sucht die Spiele auf diesem PC. Läuft schon eine Suche, hängt sie eine weitere an,
+// denn die laufende kann ein gerade fertig kopiertes Spiel verpasst haben.
 func (a *App) scan() {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	if a.scanning {
-		a.mu.Unlock()
+		a.rescan = true
 		return
 	}
 	a.scanning = true
-	folders := append([]string(nil), a.cfg.Folders...)
-	a.mu.Unlock()
-	games := a.env.scanGames(folders)
-	a.mu.Lock()
-	a.games, a.scanning = games, false
-	a.mu.Unlock()
+	for again := true; again; again = a.rescan {
+		a.rescan = false
+		folders := append([]string(nil), a.cfg.Folders...)
+		a.mu.Unlock()
+		games := a.env.scanGames(folders)
+		a.mu.Lock()
+		a.games = games
+	}
+	a.scanning = false
 }
 
 // sharedGame liefert ein Spiel nur, wenn es freigegeben ist.
