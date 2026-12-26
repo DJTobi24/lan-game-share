@@ -4,153 +4,156 @@
 
 # LAN Game Share
 
-**Installierte Spiele auf der LAN-Party von PC zu PC kopieren, statt sie neu herunterzuladen.**
+**Installierte Spiele im lokalen Netzwerk von PC zu PC übertragen**
 
 [![Bauen und testen](https://github.com/DJTobi24/lan-game-share/actions/workflows/build.yml/badge.svg)](https://github.com/DJTobi24/lan-game-share/actions/workflows/build.yml)
 [![Version](https://img.shields.io/github/v/release/DJTobi24/lan-game-share?label=Version)](https://github.com/DJTobi24/lan-game-share/releases/latest)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue)](LICENSE)
 
-### [Für Windows herunterladen](https://github.com/DJTobi24/lan-game-share/releases/latest/download/LAN-Game-Share.exe)
+### [Download für Windows](https://github.com/DJTobi24/lan-game-share/releases/latest/download/LAN-Game-Share.exe)
 
-Eine einzelne Datei, keine Installation
+Windows 10/11, 64 Bit, keine Installation erforderlich
 
-![Spiele von einem anderen PC holen](docs/spiele-holen.png)
+![Spieleliste und laufende Übertragungen](docs/spiele-holen.png)
 
 </div>
 
-Einer hat das Spiel schon, die anderen wollen mitspielen, und das Internet ist zu langsam. LAN Game Share findet die PCs im Netzwerk, zeigt die freigegebenen Spiele an und kopiert sie direkt in deine Bibliothek. Das klappt auch bei Spielen, die nicht von Steam kommen.
+LAN Game Share überträgt installierte Spiele direkt zwischen Windows-PCs, ohne erneuten Download aus dem Internet. Das Programm erkennt die Bibliotheken gängiger Launcher, findet andere PCs im Netzwerk automatisch und kopiert freigegebene Spiele in die gewählte Bibliothek.
 
 > [!IMPORTANT]
-> Kopiert werden nur Spieldateien. Zum Spielen braucht jeder das Spiel im eigenen Account.
+> Es werden ausschließlich Spieldateien übertragen. Zum Spielen ist eine eigene Lizenz erforderlich.
 
 > [!NOTE]
-> Version 0.1.2 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests, auch unter Windows, aber noch nicht mit echten Launchern. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
+> LAN Game Share befindet sich in einem frühen Entwicklungsstadium. Die Übernahme kopierter Spiele wurde noch nicht mit allen Launchern getestet. Fehler bitte als [Issue](https://github.com/DJTobi24/lan-game-share/issues) melden.
 
-## Was es kann
+## Funktionen
 
-- **Automatische Suche** nach anderen PCs, alternativ per IP-Adresse
-- **Zehn Launcher** werden erkannt, weitere Spielordner lassen sich hinzufügen
-- **Freigabe pro Spiel**, optional mit PIN
-- **Status in der Liste**: installiert, kopiert oder angefangen
-- **Läuft im Hintergrund** mit Symbol neben der Uhr und Benachrichtigungen
-- **Fortsetzen** nach Abbrüchen
-- **SHA-256-Prüfung** aller übertragenen Daten
-- **Kein Überschreiben** vorhandener Spielordner
-- **Updates** direkt im Programm
+- Automatische Erkennung anderer PCs, alternativ Verbindung per IP-Adresse
+- Erkennung installierter Spiele aus zehn Launchern, weitere Ordner manuell hinzufügbar
+- Freigabe pro Spiel, optionaler PIN-Schutz
+- Anzeige bereits installierter, kopierter und unvollständiger Spiele
+- Fortsetzen unterbrochener Übertragungen
+- SHA-256-Prüfung aller übertragenen Daten
+- Vorhandene Spielordner werden nicht überschrieben
+- Hintergrundbetrieb mit Symbol im Infobereich und Benachrichtigungen
+- Integrierte Updates
 
-## Loslegen
+## Schnellstart
 
-1. [LAN-Game-Share.exe herunterladen](https://github.com/DJTobi24/lan-game-share/releases/latest/download/LAN-Game-Share.exe) und auf **beiden** PCs starten.
-2. Windows warnt beim ersten Start, weil die Datei nicht signiert ist: **Weitere Informationen > Trotzdem ausführen**.
-3. Fragt die Firewall, private **und** öffentliche Netzwerke erlauben.
+1. [LAN-Game-Share.exe](https://github.com/DJTobi24/lan-game-share/releases/latest/download/LAN-Game-Share.exe) herunterladen und auf beiden PCs starten.
+2. Windows-SmartScreen über **Weitere Informationen > Trotzdem ausführen** bestätigen. Die Datei ist nicht signiert.
+3. Den Netzwerkzugriff in der Windows-Firewall für private und öffentliche Netzwerke zulassen.
 
-**Spiele teilen:** Unter **Freigaben** die gewünschten Spiele einschalten. Eine PIN lässt sich unter **Einstellungen** festlegen.
+**Spiele freigeben:** Unter **Freigaben** die gewünschten Spiele aktivieren. Eine PIN kann unter **Einstellungen** festgelegt werden.
 
-**Spiele holen:** Unter **Spiele** den PC auswählen, auf **Holen** klicken und die Bibliothek wählen. Danach zeigt das Programm die letzten Schritte für den jeweiligen Launcher an.
+**Spiele übertragen:** Unter **Spiele** einen PC auswählen, auf **Holen** klicken und den Zielordner bestätigen. Nach Abschluss werden die erforderlichen Schritte für den jeweiligen Launcher angezeigt.
 
-| Freigeben | Ziel wählen |
+| Freigaben | Zielordner |
 | --- | --- |
-| ![Eigene Spiele freigeben](docs/spiele-teilen.png) | ![Zielordner auswählen](docs/ziel-waehlen.png) |
+| ![Freigaben verwalten](docs/spiele-teilen.png) | ![Zielordner auswählen](docs/ziel-waehlen.png) |
 
-Das Programm läuft weiter, wenn du das Fenster schließt. Du findest es unten rechts neben der Uhr: Ein Klick öffnet das Fenster, ein Rechtsklick zeigt **Beenden**.
+Nach dem Schließen des Fensters läuft das Programm im Infobereich der Taskleiste weiter. Zum Beenden das Symbol mit der rechten Maustaste anklicken und **Beenden** wählen.
 
 ## Unterstützte Launcher
 
-| Launcher | Spiele erkennen | Nach dem Kopieren |
-| --- | :---: | --- |
-| Steam | ✅ | wird automatisch eingetragen |
-| Epic Games | ✅ | wird automatisch eingetragen |
-| EA App / Origin | ✅ | Ordner im Launcher auswählen |
-| Ubisoft Connect | ✅ | Ordner im Launcher auswählen |
-| Battle.net | ✅ | Ordner im Launcher auswählen |
-| GOG Galaxy | ✅ | Ordner im Launcher auswählen |
-| Rockstar Games | ✅ | Ordner im Launcher auswählen |
-| Riot Games | ✅ | Ordner im Launcher auswählen |
-| Amazon Games | ✅ | Ordner im Launcher auswählen |
-| itch.io | ✅ | Ordner im Launcher auswählen |
-| Spiele ohne Launcher | von Hand | fertig |
-| Xbox / Microsoft Store | ❌ | Windows sperrt diese Dateien |
+| Launcher | Erkennung | Einbindung nach der Übertragung |
+| --- | --- | --- |
+| Steam | Automatisch | Automatisch |
+| Epic Games | Automatisch | Automatisch |
+| EA App / Origin | Automatisch | Manuell im Launcher |
+| Ubisoft Connect | Automatisch | Manuell im Launcher |
+| Battle.net | Automatisch | Manuell im Launcher |
+| GOG Galaxy | Automatisch | Manuell im Launcher |
+| Rockstar Games | Automatisch | Manuell im Launcher |
+| Riot Games | Automatisch | Manuell im Launcher |
+| Amazon Games | Automatisch | Manuell im Launcher |
+| itch.io | Automatisch | Manuell im Launcher |
+| Ohne Launcher | Ordner hinzufügen | Nicht erforderlich |
+| Xbox / Microsoft Store | Nicht unterstützt | Zugriff durch Windows gesperrt |
 
-Lass den Launcher die Dateien nach dem Kopieren einmal überprüfen oder reparieren. Er lädt dann nur nach, was fehlt.
+Nach der Übertragung wird eine Dateiüberprüfung im Launcher empfohlen. Fehlende Dateien werden dabei nachgeladen.
 
-## Hilfe bei Problemen
+## Fehlerbehebung
 
 <details>
-<summary><b>Die PCs finden sich nicht</b></summary>
+<summary><b>PCs werden nicht gefunden</b></summary>
 
-1. Beide PCs müssen im selben Netzwerk sein, und das Programm muss auf beiden laufen.
+1. Sicherstellen, dass sich beide PCs im selben Netzwerk befinden und das Programm auf beiden läuft.
 2. Auf beiden PCs unter **Einstellungen > Firewall** auf **Freigeben** klicken.
-3. Hilft das nicht: **PC hinzufügen**. Die IP-Adresse steht auf dem anderen PC oben rechts im Programm.
+3. Den PC über **PC hinzufügen** manuell verbinden. Die IP-Adresse wird auf dem anderen PC oben rechts im Programm angezeigt.
 
-Gäste-WLANs trennen Geräte oft voneinander. Dann hilft nur ein anderes Netz oder ein Kabel.
+Gäste-WLANs unterbinden häufig die Kommunikation zwischen Geräten.
 </details>
 
 <details>
-<summary><b>Steam oder Epic zeigt das Spiel nicht an</b></summary>
+<summary><b>Spiel erscheint nicht in Steam oder Epic Games</b></summary>
 
-Den Launcher komplett beenden, auch im Infobereich neben der Uhr, und neu starten. Danach die Dateien überprüfen lassen.
+Den Launcher vollständig beenden, auch im Infobereich, und neu starten. Anschließend die Dateien überprüfen.
 </details>
 
 <details>
 <summary><b>„Keine Schreibrechte im Zielordner“</b></summary>
 
-Einen anderen Ordner wählen oder das Programm per Rechtsklick als Administrator starten.
+Einen anderen Zielordner wählen oder das Programm als Administrator ausführen.
 </details>
 
 <details>
 <summary><b>„Ordner existiert bereits“</b></summary>
 
-Im Ziel liegt bereits ein Ordner mit diesem Namen, oft ein Rest einer alten Installation. Das Programm rührt ihn nicht an. Verschiebe ihn oder lösche ihn selbst, wenn du ihn nicht mehr brauchst.
+Im Ziel befindet sich bereits ein gleichnamiger Ordner, beispielsweise aus einer früheren Installation. Den Ordner umbenennen, verschieben oder löschen und die Übertragung erneut starten.
 </details>
 
 <details>
 <summary><b>„Dateien beim Absender in Benutzung“</b></summary>
 
-Auf dem anderen PC läuft das Spiel gerade oder es wird aktualisiert. Dort das Spiel schließen und auf **Fortsetzen** klicken. Bereits Kopiertes bleibt erhalten.
+Das Spiel ist auf dem anderen PC geöffnet oder wird aktualisiert. Das Spiel dort schließen und die Übertragung mit **Fortsetzen** wieder aufnehmen.
 </details>
 
 <details>
-<summary><b>Das Kopieren ist langsam</b></summary>
+<summary><b>Niedrige Übertragungsgeschwindigkeit</b></summary>
 
-Nimm ein Netzwerkkabel statt WLAN. Gigabit-LAN schafft höchstens rund 110 bis 120 MB/s, das sind etwa 15 Minuten für 100 GB. Eine alte Festplatte kann zusätzlich bremsen.
+Eine kabelgebundene Verbindung verwenden. Gigabit-Ethernet erreicht etwa 110 bis 120 MB/s, 100 GB benötigen damit rund 15 Minuten. Die Geschwindigkeit der Festplatten kann zusätzlich begrenzen.
 </details>
 
 <details>
-<summary><b>Mein Spiel fehlt in der Liste</b></summary>
+<summary><b>Spiel wird nicht erkannt</b></summary>
 
-Mit **Ordner hinzufügen** kannst du es sofort teilen. Melde es bitte trotzdem als [Problem](https://github.com/DJTobi24/lan-game-share/issues), mit Namen und Launcher des Spiels.
+Den Spielordner unter **Freigaben > Ordner hinzufügen** manuell angeben und das Spiel mit Name und Launcher als [Issue](https://github.com/DJTobi24/lan-game-share/issues) melden.
 </details>
 
-## Ist das sicher?
+## Sicherheit und Datenschutz
 
-| Eigenschaft | Im Code |
+| Eigenschaft | Quellcode |
 | --- | --- |
-| Spiele werden nur im lokalen Netz übertragen, ohne Telemetrie und Werbung | [`peers.go`](src/peers.go) |
-| Einzige Internetverbindung: die Frage bei GitHub nach einer neuen Version. Sie ist abschaltbar, installiert wird nur auf Klick | [`update.go`](src/update.go) |
-| Andere sehen nur freigegebene Spiele und können bei dir nichts schreiben | [`server.go`](src/server.go) |
-| Empfangene Dateien können den Spielordner nicht verlassen | [`files.go`](src/files.go), [`download.go`](src/download.go) |
-| Liest keine Passwörter, deine Steam-Konto-ID wird nicht mitgeschickt | [`steam.go`](src/steam.go) |
-| Adminrechte braucht nur der Knopf für die Firewall | [`platform_windows.go`](src/platform_windows.go) |
+| Übertragung von Spielen nur im lokalen Netzwerk, keine Telemetrie | [`peers.go`](src/peers.go) |
+| Internetzugriff nur für Updates über GitHub, automatische Suche abschaltbar | [`update.go`](src/update.go) |
+| Andere PCs haben nur Lesezugriff auf freigegebene Spiele | [`server.go`](src/server.go) |
+| Empfangene Dateien werden nur innerhalb des Spielordners gespeichert | [`files.go`](src/files.go), [`download.go`](src/download.go) |
+| Kein Auslesen von Passwörtern, keine Weitergabe der Steam-Konto-ID | [`steam.go`](src/steam.go) |
+| Administratorrechte nur für die Firewall-Freigabe | [`platform_windows.go`](src/platform_windows.go) |
 
-**Grenzen:** Das Programm prüft nicht, ob ein Spiel beim Absender sauber ist. Hol nur Spiele von Leuten, denen du vertraust. Die Übertragung ist nicht verschlüsselt. Die PIN hält Mitspieler ab, aber niemanden, der das Netz mitschneidet.
+**Einschränkungen**
 
-### Die exe selbst prüfen
+- Übertragene Spiele werden nicht auf Schadsoftware geprüft. Spiele nur von vertrauenswürdigen Personen beziehen.
+- Die Übertragung ist nicht verschlüsselt. Die PIN schützt vor unbefugtem Zugriff, nicht vor dem Mitlesen des Netzwerkverkehrs.
 
-GitHub baut die exe unter [Releases](https://github.com/DJTobi24/lan-game-share/releases) öffentlich aus diesem Quellcode. So prüfst du deine Datei in der PowerShell:
+### Download verifizieren
+
+Alle [Releases](https://github.com/DJTobi24/lan-game-share/releases) werden durch GitHub Actions aus diesem Quellcode erstellt und mit einem Herkunftsnachweis versehen.
 
 ```powershell
-# Prüfsumme anzeigen und mit SHA256SUMS.txt im Release vergleichen
+# Prüfsumme mit SHA256SUMS.txt aus dem Release vergleichen
 Get-FileHash LAN-Game-Share.exe
 
-# Herkunft bestätigen (braucht die GitHub CLI)
+# Herkunftsnachweis prüfen (GitHub CLI erforderlich)
 gh attestation verify LAN-Game-Share.exe --repo DJTobi24/lan-game-share
 ```
 
-Der Bau ist reproduzierbar: Baust du denselben Stand mit der Go-Version aus [`go.mod`](go.mod), kommt dieselbe Prüfsumme heraus.
+Der Build ist reproduzierbar: Derselbe Quellcode ergibt mit der in [`go.mod`](go.mod) angegebenen Go-Version dieselbe Prüfsumme.
 
-## Selbst bauen
+## Entwicklung
 
-Du brauchst [Go](https://go.dev/dl/). Unter Linux oder WSL:
+Voraussetzung ist [Go](https://go.dev/dl/). Build unter Linux oder WSL:
 
 ```sh
 git clone https://github.com/DJTobi24/lan-game-share.git
@@ -161,25 +164,26 @@ go test ./...
 
 | Ordner | Inhalt |
 | --- | --- |
-| [`src`](src) | Programmcode und Tests |
-| [`src/web`](src/web) | Oberfläche und Schriften |
+| [`src`](src) | Quellcode und Tests |
+| [`src/web`](src/web) | Benutzeroberfläche und Schriften |
 | [`icon`](icon) | Programmsymbol |
-| [`docs`](docs) | Bilder für diese Anleitung |
+| [`docs`](docs) | Bildschirmfotos |
 
 <details>
 <summary><b>Technische Details</b></summary>
 
-- Port 47810 TCP für Übertragungen und UDP für die Suche. Die Oberfläche ist nur auf 127.0.0.1:47811 erreichbar.
-- Übertragen wird in 32-MB-Blöcken, jeder mit eigener SHA-256-Prüfsumme.
-- Einstellungen und Protokoll liegen in `%AppData%\LanGameShare`.
+- Port 47810: TCP für Übertragungen, UDP für die Suche
+- Port 47811: Benutzeroberfläche, nur lokal erreichbar (127.0.0.1)
+- Übertragung in Blöcken von 32 MB mit jeweils eigener SHA-256-Prüfsumme
+- Einstellungen und Protokoll: `%AppData%\LanGameShare`
 </details>
 
-## Mitmachen
+## Mitwirken
 
-Fehler und Ideen gern als [Issue](https://github.com/DJTobi24/lan-game-share/issues). Bei Fehlern helfen der Launcher, der Name des Spiels und die genaue Meldung.
+Fehlerberichte und Vorschläge werden als [Issue](https://github.com/DJTobi24/lan-game-share/issues) entgegengenommen. Fehlerberichte sollten Launcher, Spiel und den genauen Wortlaut der Meldung enthalten.
 
 ## Lizenz
 
-[MIT](LICENSE). Die Schriften VT323 und Press Start 2P stehen unter der SIL Open Font License, die Texte liegen in [`src/web/fonts`](src/web/fonts).
+Veröffentlicht unter der [MIT-Lizenz](LICENSE). Die Schriften VT323 und Press Start 2P stehen unter der SIL Open Font License, siehe [`src/web/fonts`](src/web/fonts).
 
-LAN Game Share ist ein privates Projekt und steht in keiner Verbindung zu den genannten Launchern oder ihren Herstellern.
+LAN Game Share ist ein unabhängiges Projekt und steht in keiner Verbindung zu den genannten Unternehmen. Alle Marken gehören ihren jeweiligen Inhabern.
