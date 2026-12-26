@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -62,7 +63,8 @@ func main() {
 		fatal(err)
 	}
 	ctx, quit := context.WithCancel(context.Background())
-	u := &uiServer{a: a, token: randHex(16), host: host, quit: quit}
+	next := "" // nach einem Update: die neue exe
+	u := &uiServer{a: a, token: randHex(16), host: host, quit: quit, restart: func(exe string) { next = exe; quit() }}
 
 	pln, err := net.Listen("tcp4", fmt.Sprintf(":%d", *port))
 	if err != nil {
@@ -82,6 +84,8 @@ func main() {
 	go (&http.Server{Handler: a.peerHandler(), ReadHeaderTimeout: 10 * time.Second}).Serve(pln)
 	go (&http.Server{Handler: u.handler(), ReadHeaderTimeout: 10 * time.Second}).Serve(uln)
 	a.run()
+	go a.updateLoop(ctx)
+	go cleanUpdate()
 
 	url := "http://" + host + "/?t=" + u.token
 	if err := os.WriteFile(urlFile, []byte(url), 0o600); err != nil {
@@ -90,6 +94,14 @@ func main() {
 	open(url)
 	<-ctx.Done()
 	os.Remove(urlFile)
+	if next != "" {
+		// Ports freigeben, damit die neue Version sie übernehmen kann.
+		uln.Close()
+		pln.Close()
+		if err := exec.Command(next, os.Args[1:]...).Start(); err != nil {
+			fatal(fmt.Errorf("Das Update ist installiert, bitte starte das Programm neu: %w", err))
+		}
+	}
 }
 
 func fatal(err error) {

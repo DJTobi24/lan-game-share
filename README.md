@@ -22,7 +22,7 @@ Einer hat das Spiel schon, die anderen wollen mitspielen, und das Internet ist z
 > Kopiert werden nur Spieldateien. Zum Spielen braucht jeder das Spiel im eigenen Account.
 
 > [!NOTE]
-> Version 0.1.1 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests und unter Wine, noch nicht mit echten Launchern unter Windows. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
+> Version 0.1.1 ist eine frühe Version. Getestet ist sie bisher mit automatischen Tests, auch unter Windows, aber noch nicht mit echten Launchern. Probiert sie vor der Party mit einem kleinen Spiel aus und [meldet Probleme](https://github.com/DJTobi24/lan-game-share/issues).
 
 ## Was es kann
 
@@ -32,6 +32,7 @@ Einer hat das Spiel schon, die anderen wollen mitspielen, und das Internet ist z
 - **Setzt Abbrüche fort**, bereits kopierte Daten bleiben erhalten
 - **Prüft jede Datei** beim Kopieren mit SHA-256
 - **Überschreibt nie** einen vorhandenen Spielordner
+- **Erinnert an neue Versionen** und aktualisiert sich auf Klick selbst
 
 ## Loslegen
 
@@ -122,7 +123,8 @@ Du musst uns nicht glauben, du kannst nachsehen:
 
 | Versprechen | Im Code |
 | --- | --- |
-| Überträgt nur im lokalen Netz, ohne Telemetrie, Werbung oder automatische Updates | [`peers.go`](peers.go) |
+| Spiele werden nur im lokalen Netz übertragen, ohne Telemetrie und Werbung | [`peers.go`](peers.go) |
+| Einzige Internetverbindung: die Frage bei GitHub nach einer neuen Version. Sie ist abschaltbar, installiert wird nur auf Klick | [`update.go`](update.go) |
 | Andere sehen nur freigegebene Spiele und können bei dir nichts schreiben | [`server.go`](server.go) |
 | Empfangene Dateien können den Spielordner nicht verlassen | [`files.go`](files.go), [`download.go`](download.go) |
 | Liest keine Passwörter, deine Steam-Konto-ID wird nicht mitgeschickt | [`steam.go`](steam.go) |

@@ -175,8 +175,10 @@ func openUI(url string) {
 			return
 		}
 	}
-	shell("open", url, "")
+	openBrowser(url)
 }
+
+func openBrowser(url string) { shell("open", url, "") }
 
 func shell(verb, file, args string) error {
 	v, _ := windows.UTF16PtrFromString(verb)

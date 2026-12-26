@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -114,4 +115,80 @@ func TestExe(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("Programm beendet sich nicht")
 	}
+}
+
+// TestUpdateExe lässt eine alte exe sich selbst auf die neue aktualisieren und neu starten.
+func TestUpdateExe(t *testing.T) {
+	old, exe := os.Getenv("LGS_OLD_EXE"), os.Getenv("LGS_EXE")
+	if old == "" {
+		t.Skip("LGS_OLD_EXE nicht gesetzt")
+	}
+	neu, err := os.ReadFile(exe)
+	must(t, err)
+	b, err := os.ReadFile(old)
+	must(t, err)
+	base := t.TempDir()
+	path, data := filepath.Join(base, "Mein Programm.exe"), filepath.Join(base, "daten")
+	write(t, path, b)
+	ln, err := net.Listen("tcp4", "127.0.0.1:47999")
+	must(t, err)
+	srv := &http.Server{Handler: fakeGitHub("v"+version, neu, "")}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	must(t, exec.Command(path, "-no-open", "-data", data).Start())
+	client := func(not string) (string, func(string, any)) {
+		for range 150 {
+			b, _ := os.ReadFile(filepath.Join(data, "ui-url"))
+			if u := string(b); u != "" && u != not {
+				jar, _ := cookiejar.New(nil)
+				hc := &http.Client{Jar: jar, Timeout: 10 * time.Second}
+				if res, err := hc.Get(u); err == nil {
+					res.Body.Close()
+					return u, func(path string, out any) {
+						r, _ := http.NewRequest("POST", strings.Split(u, "/?")[0]+"/api/"+path, strings.NewReader("{}"))
+						r.Header.Set("X-LGS", "1")
+						res, err := hc.Do(r)
+						must(t, err)
+						defer res.Body.Close()
+						must(t, json.NewDecoder(res.Body).Decode(out))
+					}
+				}
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("Programm startet nicht")
+		return "", nil
+	}
+	var st struct {
+		Version string
+		Update  updateInfo
+	}
+	var ok map[string]any
+	u, api := client("")
+	api("update/check", &ok)
+	api("state", &st)
+	if st.Version != "0.0.1" || !st.Update.Available {
+		t.Fatalf("%+v", st)
+	}
+	api("update/install", &ok)
+	if ok["error"] != nil {
+		t.Fatal(ok)
+	}
+	_, api = client(u)
+	api("state", &st)
+	if st.Version != version {
+		t.Fatalf("nach dem Update läuft %s", st.Version)
+	}
+	for i := 0; ; i++ {
+		if _, err := os.Stat(path + ".alt"); err != nil {
+			break
+		}
+		if i > 100 {
+			t.Fatal("alte exe wurde nicht entfernt")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	api("quit", &ok)
+	time.Sleep(1500 * time.Millisecond)
 }

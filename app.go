@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	version  = "0.1.1"
 	peerPort = 47810 // TCP für Übertragung, UDP für die Suche
 	uiPort   = 47811 // nur 127.0.0.1
 )
@@ -31,6 +30,8 @@ type Config struct {
 	PIN     string          `json:"pin"`
 	Shared  map[string]bool `json:"shared"`
 	Folders []string        `json:"folders"`
+
+	NoUpdateCheck bool `json:"no_update_check"`
 }
 
 type App struct {
@@ -50,6 +51,7 @@ type App struct {
 	authMu sync.Mutex
 
 	srv peerServer
+	upd updater
 }
 
 func randHex(n int) string {

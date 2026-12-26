@@ -27,6 +27,8 @@ type uiServer struct {
 	host  string
 	warn  string
 	quit  func()
+
+	restart func(exe string)
 }
 
 type uiGame struct {
@@ -56,8 +58,10 @@ func (u *uiServer) state() any {
 		}
 	}
 	ups := a.srv.uploads()
+	upd := a.upd.info()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	upd.Auto = !a.cfg.NoUpdateCheck
 	games := []uiGame{}
 	have := map[string]bool{}
 	for _, g := range a.games {
@@ -86,7 +90,7 @@ func (u *uiServer) state() any {
 		jobs = append(jobs, b)
 	}
 	return map[string]any{"version": version, "name": a.cfg.Name, "pin": a.cfg.PIN, "ips": ips, "port": a.port,
-		"scanning": a.scanning, "games": games, "peers": peers, "jobs": jobs, "uploads": ups, "warn": u.warn}
+		"scanning": a.scanning, "games": games, "peers": peers, "jobs": jobs, "uploads": ups, "warn": u.warn, "update": upd}
 }
 
 var pinRe = regexp.MustCompile(`^[0-9]{4,12}$`)
@@ -211,6 +215,15 @@ func (u *uiServer) handler() http.Handler {
 	})
 	api("job", func(_ context.Context, in uiReq) (any, error) { return nil, a.jobAction(in.ID, in.Action) })
 	api("firewall", func(context.Context, uiReq) (any, error) { return nil, setupFirewall() })
+	api("update/check", func(ctx context.Context, _ uiReq) (any, error) { return nil, a.upd.check(ctx) })
+	api("update/install", func(context.Context, uiReq) (any, error) { return nil, a.installUpdate(u.restart) })
+	api("update/auto", func(_ context.Context, in uiReq) (any, error) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.cfg.NoUpdateCheck = !in.On
+		return nil, a.saveLocked()
+	})
+	api("page", func(context.Context, uiReq) (any, error) { openBrowser(pageURL); return nil, nil })
 	api("quit", func(context.Context, uiReq) (any, error) {
 		time.AfterFunc(300*time.Millisecond, u.quit)
 		return nil, nil

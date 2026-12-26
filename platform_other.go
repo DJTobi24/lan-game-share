@@ -36,3 +36,5 @@ func homeJoin(p string) string {
 	}
 	return filepath.Join(h, p)
 }
+
+func openBrowser(url string) { openUI(url) }
