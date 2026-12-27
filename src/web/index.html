@@ -61,6 +61,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .empty svg{margin:0 auto 20px}
 .got{display:flex;align-items:center;justify-content:center;gap:10px;color:#7ff0d0;white-space:nowrap;padding:6px 8px}
 .have{margin:0 0 8px!important}
+#find{margin-bottom:14px}
 .sw{appearance:none;width:52px;height:26px;background:var(--ink);border:3px solid var(--line);position:relative;cursor:pointer;flex:none;margin:0}
 .sw::after{content:"";position:absolute;width:18px;height:14px;background:var(--dim);top:3px;left:3px;box-shadow:inset 0 -3px #0004}
 .sw:checked{background:var(--go-d);border-color:var(--go)}.sw:checked::after{left:25px;background:var(--text)}
@@ -129,7 +130,10 @@ dialog p{margin:8px 0}
       <div id="peers"></div>
       <button class="q small" id="addpeer">PC hinzufügen</button>
     </div>
-    <div id="content" class="win"></div>
+    <div id="content" class="win">
+      <input type="text" id="find" placeholder="Spiel suchen" aria-label="Spiel suchen">
+      <div id="list"></div>
+    </div>
   </div>
   <div id="share" class="tab" hidden>
     <div class="bar">
@@ -171,6 +175,12 @@ dialog p{margin:8px 0}
       <button id="page">Im Browser öffnen</button>
       <span id="copied" class="dim small" role="status"></span>
     </section>
+    <section class="win">
+      <h2>Info</h2>
+      <p>Entwickelt von DJTobi24</p>
+      <p class="dim">Open Source, MIT-Lizenz</p>
+      <button id="repo">GitHub</button>
+    </section>
   </div>
 </main>
 <div id="jobs" hidden></div>
@@ -193,7 +203,8 @@ function px(rows,scale,c){
   return s;
 }
 const cart=(l,k=3)=>px(CART,k,LC[l]||PAL.w);
-let S=null,sel=null,remote={},drawn={};
+const ALL="*";// Auswahl "Alle PCs"
+let S=null,sel=ALL,remote={},drawn={};
 // h baut Elemente. Text wird nie als HTML eingesetzt, weil Namen von fremden PCs kommen.
 function h(tag,attr,...kids){
   const e=document.createElement(tag);
@@ -224,7 +235,7 @@ for(const e of["pointerup","pointercancel","blur"])addEventListener(e,()=>setTim
 function draw(id,data,fn){
   const k=JSON.stringify(data),box=$("#"+id);if(drawn[id]===k||pressed)return;drawn[id]=k;
   const sel="button,input",i=box.contains(document.activeElement)?[...box.querySelectorAll(sel)].indexOf(document.activeElement):-1;
-  box.replaceChildren(...[fn()].flat().filter(Boolean));
+  box.replaceChildren(...[fn()].flat(9).filter(Boolean));
   if(i>=0)box.querySelectorAll(sel)[i]?.focus({preventScroll:true});
 }
 
@@ -243,9 +254,10 @@ const act=(p,b)=>api(p,b).then(tick).catch(fail);
 function render(){
   $("#warn").hidden=!S.warn;$("#warn").textContent=S.warn;
   draw("me",[S.name,S.ips,S.pin],()=>[h("b",{},S.name)," "+(S.ips.join(", ")||"kein Netzwerk"),h("br"),S.pin?"PIN "+S.pin:"ohne PIN"]);
-  draw("peers",[S.peers,sel],()=>S.peers.length?S.peers.map(p=>h("button",{class:"peer"+(p.online?"":" off"),"aria-current":String(p.id===sel),onclick:()=>pick(p.id)},
+  draw("peers",[S.peers,sel],()=>[h("button",{class:"peer","aria-current":String(sel===ALL),onclick:()=>pick(ALL)},px(PC,2),h("div",{},"Alle PCs")),
+    S.peers.length?S.peers.map(p=>h("button",{class:"peer"+(p.online?"":" off"),"aria-current":String(p.id===sel),onclick:()=>pick(p.id)},
       px(PC,2),h("div",{},p.name,h("div",{class:"dim small"},p.addr.split(":")[0]+(p.pin?", PIN":"")+(p.online?"":", offline")))))
-    :h("p",{class:"dim small"},"Keine PCs gefunden"));
+    :h("p",{class:"dim small"},"Keine PCs gefunden")]);
   renderContent();renderMine();renderJobs();renderUpdate();
 }
 let later="",hideOwn=false;
@@ -270,25 +282,32 @@ function renderUpdate(){
 function renderContent(){
   const p=S.peers.find(x=>x.id===sel),r=remote[sel];
   const busy=new Map(S.jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>[j.game.id,j.state]));
-  draw("content",[sel,p&&p.name,r,[...busy],hideOwn],()=>{
-    if(!p)return h("div",{class:"empty"},px(PC,6),"Kein PC ausgewählt");
-    const head=h("div",{class:"bar"},h("h2",{style:"flex:1;margin:0"},"Spiele von "+p.name),h("button",{onclick:()=>load(p.id)},"Neu laden"));
+  const all=sel===ALL,q=$("#find").value.trim().toLowerCase(),online=S.peers.some(x=>x.online);
+  $("#find").hidden=!(r&&r.games&&r.games.length);
+  draw("list",[sel,p&&p.name,r,[...busy],hideOwn,q,all&&online],()=>{
+    if(!p&&!all)return h("div",{class:"empty"},px(PC,6),"Kein PC ausgewählt");
+    const head=h("div",{class:"bar"},h("h2",{style:"flex:1;margin:0"},all?"Spiele aller PCs":"Spiele von "+p.name),h("button",{onclick:()=>load(sel)},"Neu laden"));
+    if(all&&!online)return[head,h("div",{class:"empty"},px(PC,6),"Keine PCs gefunden")];
     if(!r||r.loading)return[head,h("div",{class:"empty"},"Wird geladen")];
     if(r.need_pin)return[head,h("div",{class:"empty"},h("p",{},"PIN erforderlich"),h("button",{class:"p",onclick:()=>askPin(p)},"PIN eingeben"))];
     if(r.error)return[head,h("div",{class:"empty err"},r.error)];
-    if(!r.games.length)return[head,h("div",{class:"empty"},"Keine freigegebenen Spiele")];
-    const mine=g=>g.have==="copied"||g.have==="installed"&&g.order>=0,own=r.games.filter(mine).length,list=r.games.filter(g=>!hideOwn||!mine(g));
-    return[head,own>0&&h("label",{class:"check have"},h("input",{type:"checkbox",class:"sw",checked:hideOwn,onchange:e=>{hideOwn=e.target.checked;renderContent()}}),
+    const note=all&&[r.locked.map(x=>h("div",{class:"row"},h("div",{class:"n"},x.name,h("div",{class:"dim small"},"PIN erforderlich")),h("div",{class:"a"},h("button",{class:"w",onclick:()=>askPin(x)},"PIN eingeben")))),
+      r.failed.length>0&&h("p",{class:"dim small"},"Nicht erreichbar: "+r.failed.map(x=>x.name).join(", "))];
+    if(!r.games.length)return[head,note,h("div",{class:"empty"},"Keine freigegebenen Spiele")];
+    const mine=g=>g.have==="copied"||g.have==="installed"&&g.order>=0,own=r.games.filter(mine).length,list=r.games.filter(g=>(!hideOwn||!mine(g))&&g.name.toLowerCase().includes(q));
+    const from=g=>all?{id:g.sources[0].peer,name:g.sources[0].name}:p,work=g=>all?g.sources.map(s=>busy.get(s.game)).find(Boolean):busy.get(g.id);
+    return[head,note,own>0&&h("label",{class:"check have"},h("input",{type:"checkbox",class:"sw",checked:hideOwn,onchange:e=>{hideOwn=e.target.checked;renderContent()}}),
         "Vorhandene ausblenden ("+own+")"),
-      !list.length&&h("div",{class:"empty"},"Alle Spiele vorhanden"),h("div",{},list.map(g=>h("div",{class:"row"},cart(g.launcher),
+      !list.length&&h("div",{class:"empty"},q?"Keine Treffer":"Alle Spiele vorhanden"),h("div",{},list.map(g=>h("div",{class:"row"},cart(g.launcher),
       h("div",{class:"n"},g.name,h("div",{class:"dim small"},(LN[g.launcher]||"Andere")+(g.partial?", Update ausstehend":"")+(g.other?", vorhanden bei "+(LN[g.other]||g.other):"")+(g.order>0?", ältere Version":"")),
+        all&&h("div",{class:"dim small who"},g.sources.map(s=>s.name).join(", ")),
         g.order<0&&h("div",{class:"dim small"},"Version "+g.mine+" > "+g.version),
         g.where&&g.have!=="installed"&&h("div",{class:"dim small"},g.where)),h("span",{class:"s"},size(g.size)),
-      h("div",{class:"a"},busy.has(g.id)?h("span",{class:"busy "+busy.get(g.id)},busy.get(g.id)==="queued"?"Wartet":"Wird geladen"):
-      g.order<0?h("button",{class:"u",onclick:()=>updateGame(p,g)},"Aktualisieren"):
+      h("div",{class:"a"},work(g)?h("span",{class:"busy "+work(g)},work(g)==="queued"?"Wartet":"Wird geladen"):
+      g.order<0?h("button",{class:"u",onclick:()=>updateGame(from(g),g)},"Aktualisieren"):
       g.have==="installed"||g.have==="copied"?h("span",{class:"got "+g.have},px(TICK,2,g.have==="copied"?"#c9b6ff":"#7ff0d0"),g.have==="installed"?"Installiert":"Kopiert"):
-      g.have==="partial"?h("button",{class:"w",title:"Schon Kopiertes bleibt erhalten",onclick:()=>resume(p,g)},"Fortsetzen"):
-      h("button",{class:"p",onclick:()=>fetchGame(p,g)},"Holen")))))];
+      g.have==="partial"?h("button",{class:"w",title:"Schon Kopiertes bleibt erhalten",onclick:()=>resume(from(g),g)},"Fortsetzen"):
+      h("button",{class:"p",onclick:()=>fetchGame(from(g),g)},"Holen")))))];
   });
 }
 function renderMine(){
@@ -334,28 +353,30 @@ function renderJobs(){
 function pick(id){sel=id;load(id)}
 // Angefangene Kopien gehen in denselben Ordner weiter.
 function resume(p,g){
-  const j=S.jobs.find(j=>j.game.id===g.id&&(j.state==="stopped"||j.state==="error"));
+  const ids=g.sources?g.sources.map(s=>s.game):[g.id],j=S.jobs.find(j=>ids.includes(j.game.id)&&(j.state==="stopped"||j.state==="error"));
   if(j)return act("job",{id:j.id,action:"resume"});
   act("download",{peer:p.id,game:g.id,target:g.into});
 }
 // Neue Spiele und fertige Kopien erscheinen von selbst.
 let seenJobs="",fresh=0;
 async function refresh(){
-  const p=S.peers.find(x=>x.id===sel),k=S.jobs.map(j=>j.id+j.state).join()+S.games.length+S.scanning;
-  if(!p||!p.online||!remote[sel]||!remote[sel].games||(k===seenJobs&&Date.now()-fresh<10000))return;
+  const p=S.peers.find(x=>x.id===sel),all=sel===ALL,k=S.jobs.map(j=>j.id+j.state).join()+S.games.length+S.scanning+(all?S.peers.map(x=>x.id+x.online+x.pin).join():"");
+  if(all&&!remote[ALL])return load(ALL);
+  if(!all&&(!p||!p.online)||!remote[sel]||!remote[sel].games||(k===seenJobs&&Date.now()-fresh<10000))return;
   seenJobs=k;fresh=Date.now();const id=sel;
-  try{const r=await api("peer/games",{id});if(r.games){remote[id]=r;renderContent()}}catch{}
+  try{const r=await games(id);if(r.games){remote[id]=r;renderContent()}}catch{}
 }
+const games=id=>id===ALL?api("network/games"):api("peer/games",{id});
 async function load(id){
   remote[id]={loading:true};if(S)render();
-  try{remote[id]=await api("peer/games",{id})}catch(e){remote[id]={error:e.message}}
+  try{remote[id]=await games(id)}catch(e){remote[id]={error:e.message}}
   render();
   if(remote[id].need_pin&&sel===id)askPin(S.peers.find(p=>p.id===id));
 }
 function askPin(p){
   if(!p||$("#dlg").open)return;
   const i=h("input",{type:"text",inputmode:"numeric",maxlength:"12",id:"pin",autocomplete:"off"});
-  dialog(p.name,[h("label",{for:"pin"},"PIN"),i],"Verbinden",async()=>{await api("peer/pin",{id:p.id,pin:i.value.trim()});load(p.id)});
+  dialog(p.name,[h("label",{for:"pin"},"PIN"),i],"Verbinden",async()=>{await api("peer/pin",{id:p.id,pin:i.value.trim()});load(sel)});
 }
 function updateGame(p,g){
   const l={steam:"Steam",epic:"Epic Games Launcher"}[g.launcher];
@@ -370,15 +391,20 @@ async function fetchGame(p,g){
   const box=h("div",{},h("label",{for:"own"},"Ordner"),own,browse);
   const s=h("select",{id:"tg",onchange:()=>{box.hidden=s.value!==""}},t.map(x=>h("option",{value:x.path},x.label+" ("+size(x.free)+" frei)")),h("option",{value:""},"Anderer Ordner"));
   box.hidden=t.length>0;
-  dialog(g.name+" holen",[h("p",{class:"dim"},size(g.size)+" von "+p.name+", eigene Lizenz erforderlich"),
+  // Bei mehreren PCs lässt sich der Absender wählen, der beste steht oben.
+  const many=g.sources&&g.sources.length>1,src=many&&h("select",{id:"src"},g.sources.map((x,i)=>h("option",{value:String(i)},x.name+(x.version&&g.sources.some(y=>y.version!==x.version)?", Version "+x.version:"")+(x.partial?", Update ausstehend":""))));
+  dialog(g.name+" holen",[h("p",{class:"dim"},size(g.size)+(many?"":" von "+p.name)+", eigene Lizenz erforderlich"),
+    many&&[h("label",{for:"src"},"Von"),src],
     h("label",{for:"tg"},"Zielordner"),s,box],"Holen",async()=>{
       const target=s.value||own.value.trim();if(!target)throw new Error("Kein Ordner gewählt");
-      await api("download",{peer:p.id,game:g.id,target});tick()});
+      const x=many&&g.sources[+src.value];
+      await api("download",{peer:x?x.peer:p.id,game:x?x.game:g.id,target});tick()});
 }
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>{x.setAttribute("aria-selected",x===b);$("#"+x.dataset.tab).hidden=x!==b});
   if(b.dataset.tab==="set"&&S){$("#sname").value=S.name;$("#spin").value=S.pin;$("#saved").textContent=""}
 });
+$("#find").oninput=()=>S&&renderContent();
 $("#myfilter").oninput=()=>S&&renderMine();
 $("#allon").onclick=()=>act("share",{all:true,on:true});
 $("#alloff").onclick=()=>act("share",{all:true,on:false});
@@ -400,6 +426,7 @@ $("#auto").onchange=e=>act("autostart",{on:e.target.checked});
 $("#pushon").onchange=e=>act("push",{on:e.target.checked});
 addEventListener("pagehide",()=>fetch("/api/closed",{method:"POST",keepalive:true,headers:{"X-LGS":"1","Content-Type":"application/json"},body:"{}"}).catch(()=>{}));
 $("#page").onclick=()=>act("page");
+$("#repo").onclick=()=>act("repo");
 $("#copy").onclick=async()=>{const l=$("#link");l.select();try{await navigator.clipboard.writeText(l.value);$("#copied").textContent="Kopiert"}catch{$("#copied").textContent="Mit Strg+C kopieren"}};
 $("#fw").onclick=()=>act("firewall");
 $("#quit").onclick=()=>dialog("Programm beenden?",h("p",{},"Laufende Übertragungen werden angehalten."),"Beenden",async()=>{

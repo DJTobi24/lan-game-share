@@ -46,7 +46,7 @@ LAN Game Share überträgt installierte Spiele direkt zwischen Windows-PCs, ohne
 
 **Spiele freigeben:** Unter **Freigaben** die gewünschten Spiele aktivieren. Eine PIN kann unter **Einstellungen** festgelegt werden.
 
-**Spiele übertragen:** Unter **Spiele** einen PC auswählen, auf **Holen** klicken und den Zielordner bestätigen. Nach Abschluss werden die erforderlichen Schritte für den jeweiligen Launcher angezeigt.
+**Spiele übertragen:** Unter **Spiele** werden die Spiele aller PCs im Netzwerk angezeigt, wahlweise auch einzeln je PC. Beim gewünschten Spiel auf **Holen** klicken und den Zielordner bestätigen. Nach Abschluss werden die erforderlichen Schritte für den jeweiligen Launcher angezeigt.
 
 | Freigaben | Zielordner |
 | --- | --- |
@@ -194,6 +194,6 @@ Fehlerberichte und Vorschläge werden als [Issue](https://github.com/DJTobi24/la
 
 ## Lizenz
 
-Veröffentlicht unter der [MIT-Lizenz](LICENSE). Die Schriften VT323 und Press Start 2P stehen unter der SIL Open Font License, siehe [`src/web/fonts`](src/web/fonts).
+Entwickelt von [DJTobi24](https://github.com/DJTobi24). Veröffentlicht unter der [MIT-Lizenz](LICENSE). Die Schriften VT323 und Press Start 2P stehen unter der SIL Open Font License, siehe [`src/web/fonts`](src/web/fonts).
 
 LAN Game Share ist ein unabhängiges Projekt und steht in keiner Verbindung zu den genannten Unternehmen. Alle Marken gehören ihren jeweiligen Inhabern.

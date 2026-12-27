@@ -199,6 +199,7 @@ func (u *uiServer) handler() http.Handler {
 		}
 		return map[string]any{"games": a.present(gs)}, nil
 	})
+	api("network/games", func(ctx context.Context, _ uiReq) (any, error) { return a.networkGames(ctx), nil })
 	api("targets", func(_ context.Context, in uiReq) (any, error) {
 		return map[string]any{"targets": a.targets(in.Launcher)}, nil
 	})
@@ -248,6 +249,7 @@ func (u *uiServer) handler() http.Handler {
 		a.cfg.NoUpdateCheck = !in.On
 		return nil, a.saveLocked()
 	})
+	api("repo", func(context.Context, uiReq) (any, error) { openBrowser("https://github.com/" + repo); return nil, nil })
 	api("page", func(context.Context, uiReq) (any, error) { openBrowser(pageURL); return nil, nil })
 	api("quit", func(context.Context, uiReq) (any, error) {
 		time.AfterFunc(300*time.Millisecond, u.quit)

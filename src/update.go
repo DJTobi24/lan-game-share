@@ -31,7 +31,7 @@ const (
 
 // Als Variablen, damit der Test einen eigenen Server einsetzen kann (nur beim Bauen möglich).
 var (
-	version = "0.1.3"
+	version = "0.1.4"
 	ghAPI   = "https://api.github.com"
 	ghWeb   = "https://github.com"
 )
